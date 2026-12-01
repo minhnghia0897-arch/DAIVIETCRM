@@ -10,6 +10,7 @@ import { MarketTag, type MarketInfo } from "@/components/market-tag";
 import { useToast } from "@/components/ui/toast";
 import { PROVINCES_ALL } from "@/lib/demo/sales-catalog";
 import { LEAD_STAGE_LABEL } from "@/lib/leads/labels";
+import { pageCount, pageItems } from "@/lib/leads/paging";
 import { PageHead } from "../parts";
 import { useShell } from "../shell-context";
 import { LayoutSwitch } from "./lead-board";
@@ -74,7 +75,9 @@ export function LeadList(props: {
   filters: { stage: string; market: string; source: string; q: string };
   rows: LeadListRow[];
   total: number;
-  limit: number;
+  /** Trang đang xem (từ 1) và số lead mỗi trang; tổng lead không giới hạn. */
+  page: number;
+  pageSize: number;
   teamView: boolean;
   counts: { unassigned: number; overdue: number; waiting: number; mine: number };
   markets: MarketInfo[];
@@ -95,9 +98,12 @@ export function LeadList(props: {
   const [search, setSearch] = useState(filters.q);
 
   const canAssign = can("lead.assign") && assignees.length > 0;
+  const pages = pageCount(props.total, props.pageSize);
 
+  // Đổi lọc thì về trang 1; chỉ link chuyển trang mới giữ số trang.
   function hrefWith(changes: Record<string, string | null>) {
     const next = new URLSearchParams(params.toString());
+    if (!("page" in changes)) next.delete("page");
     for (const [k, v] of Object.entries(changes)) {
       if (v) next.set(k, v);
       else next.delete(k);
@@ -204,7 +210,7 @@ export function LeadList(props: {
           <LayoutSwitch board={false} />
           <p className="c-lbl mt-2 mb-0">
             {props.total} lead
-            {props.total > rows.length ? `, đang hiện ${rows.length} đầu tiên` : ""}
+            {pages > 1 ? `, trang ${props.page}/${pages}` : ""}
             {view === "closed" ? ", mới đóng trước" : ", sắp theo hạn SLA"}
           </p>
           <nav aria-label="Lọc nhanh" className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -431,8 +437,74 @@ export function LeadList(props: {
             </div>
           </>
         )}
+        {pages > 1 ? (
+          <Pager
+            page={props.page}
+            pages={pages}
+            pageSize={props.pageSize}
+            total={props.total}
+            hrefWith={hrefWith}
+          />
+        ) : null}
       </section>
     </div>
+  );
+}
+
+/** Chuyển trang danh sách lead: Trước, các số trang (đầu, cuối, quanh trang đang xem), Sau. */
+function Pager({
+  page,
+  pages,
+  pageSize,
+  total,
+  hrefWith,
+}: {
+  page: number;
+  pages: number;
+  pageSize: number;
+  total: number;
+  hrefWith: (changes: Record<string, string | null>) => string;
+}) {
+  const to = (p: number) => hrefWith({ page: p > 1 ? String(p) : null });
+  const from = (page - 1) * pageSize + 1;
+  return (
+    <nav
+      aria-label="Trang danh sách lead"
+      className="flex flex-wrap items-center justify-between gap-2 border-t border-line-2 px-[14px] py-2.5"
+    >
+      <span className="c-lbl">
+        Lead {from}–{Math.min(page * pageSize, total)} trong {total}
+      </span>
+      <span className="flex flex-wrap items-center gap-1">
+        {page > 1 ? (
+          <Link href={to(page - 1)} className="c-btn" aria-label="Trang trước">
+            ‹ Trước
+          </Link>
+        ) : null}
+        {pageItems(page, pages).map((p, i) =>
+          p === "gap" ? (
+            <span key={`gap${i}`} className="c-weak px-1" aria-hidden>
+              …
+            </span>
+          ) : (
+            <Link
+              key={p}
+              href={to(p)}
+              aria-label={`Trang ${p}`}
+              aria-current={p === page ? "page" : undefined}
+              className={`c-btn min-w-9 justify-center tabular ${p === page ? "is-blue" : ""}`}
+            >
+              {p}
+            </Link>
+          ),
+        )}
+        {page < pages ? (
+          <Link href={to(page + 1)} className="c-btn" aria-label="Trang sau">
+            Sau ›
+          </Link>
+        ) : null}
+      </span>
+    </nav>
   );
 }
 
