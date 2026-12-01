@@ -1371,6 +1371,27 @@
     gap: 2px;
     padding: 0 8px;
     z-index: 40;
+    /* Cao đúng phần chừa sẵn dưới trang (pb-11 = 44px); màn hẹp thì vuốt ngang thay vì cắt mất mục cuối. */
+    min-height: 44px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  /* Số nhanh cuối màn (Hẹn gọi lại hôm nay, Lead chưa phân, Quá hạn): Owner 01/12/2026 muốn to, dễ đọc. */
+  .c-ushort {
+    display: flex;
+    flex: none;
+    align-items: center;
+    padding: 0 16px;
+    font-size: 15px;
+    line-height: 20px;
+    white-space: nowrap;
+    border-right: 1px solid var(--line-2);
+  }
+  .c-ushort:last-child {
+    border-right: 0;
+  }
+  .c-ushort b {
+    font-size: 16px;
   }
   .c-util button {
     border: 0;
@@ -1536,6 +1557,23 @@
     }
     .c-util .c-lbltxt {
       display: none;
+    }
+    /* Điện thoại: các mục chia đều bề ngang, chữ xuống hai dòng để thấy đủ cả ba số, không phải vuốt. */
+    .c-util {
+      align-items: center;
+    }
+    .c-ushort {
+      display: block;
+      flex: 1 1 0;
+      min-width: 0;
+      padding: 2px 6px;
+      font-size: 13.5px;
+      line-height: 17px;
+      white-space: normal;
+      text-align: center;
+    }
+    .c-ushort b {
+      font-size: 14.5px;
     }
   }
 }

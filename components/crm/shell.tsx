@@ -870,7 +870,7 @@ export function ShellFrame({
             </Link>
           ) : null}
           {shortcuts?.map((s) => (
-            <span key={s.label} className="flex items-center px-3 text-label whitespace-nowrap">
+            <span key={s.label} className="c-ushort">
               {s.label}&nbsp;<b className="tabular">({s.count})</b>
             </span>
           ))}
