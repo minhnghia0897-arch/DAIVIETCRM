@@ -5,10 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
-import { STAFF } from "@/lib/demo/data";
+import { useToast } from "@/components/ui/toast";
 import { formatMoneyShort } from "@/lib/format";
-import { KOC_MANAGE } from "@/lib/koc/actions";
-import { KOC_TODAY } from "@/lib/koc/data";
+import { KOC_MANAGE, nextCreatorId } from "@/lib/koc/actions";
 import {
   AUDIENCE_LABEL,
   KIND_LABEL,
@@ -25,6 +24,7 @@ import {
 import type { AudienceMarket, CreatorKind, PartnerStatus, Platform } from "@/lib/koc/types";
 
 import { PageHead } from "../parts";
+import { useShell } from "../shell-context";
 import { useKoc } from "./provider";
 
 // Danh sách KOL, KOC: ai đang hợp tác, khán giả ở đâu, kênh nào, mang về bao nhiêu lead, đơn, doanh thu.
@@ -37,7 +37,7 @@ const addDays = (ymd: string, n: number) => {
 };
 
 export function KocList() {
-  const { data, who } = useKoc();
+  const { data, who, today, staffName } = useKoc();
   const [kind, setKind] = useState<CreatorKind | "all">("all");
   const [audience, setAudience] = useState<AudienceMarket | "all">("all");
   const [status, setStatus] = useState<PartnerStatus | "all">("all");
@@ -45,13 +45,13 @@ export function KocList() {
   const [adding, setAdding] = useState(false);
 
   const total = useMemo(() => creatorStats(data, null), [data]);
-  const since30 = addDays(KOC_TODAY, -30).slice(0, 10);
+  const since30 = addDays(today, -30).slice(0, 10);
   const recent = useMemo(() => creatorStats(data, null, since30), [data, since30]);
   const soon = data.bookings.filter(
     (b) =>
       b.status !== "cancelled" &&
-      b.postAt >= addDays(KOC_TODAY, 0) &&
-      b.postAt < addDays(KOC_TODAY, 8) &&
+      b.postAt >= addDays(today, 0) &&
+      b.postAt < addDays(today, 8) &&
       !b.posts.length,
   ).length;
 
@@ -196,7 +196,7 @@ export function KocList() {
                       <td>
                         <span className={`c-pill ${STATUS_TONE[c.status]}`}>{STATUS_LABEL[c.status]}</span>
                       </td>
-                      <td>{STAFF.find((st) => st.id === c.ownerId)?.fullName ?? "Chưa giao"}</td>
+                      <td>{c.ownerId ? staffName(c.ownerId) : "Chưa giao"}</td>
                       <td className="text-right tabular">{s.leads}</td>
                       <td className="text-right tabular">{s.orders}</td>
                       <td className="text-right tabular">{s.revenue ? formatMoneyShort(s.revenue) : "0"}</td>
@@ -207,8 +207,13 @@ export function KocList() {
               </tbody>
             </table>
           </div>
-        ) : (
+        ) : data.creators.length ? (
           <p className="c-empty">Không có KOL, KOC nào khớp bộ lọc. Bỏ bớt điều kiện lọc để xem thêm.</p>
+        ) : (
+          <p className="c-empty">
+            Chưa có KOL, KOC nào.{" "}
+            {canAdd ? "Bấm Thêm KOL, KOC để thêm người đầu tiên và chọn người phụ trách trong showroom." : ""}
+          </p>
         )}
       </section>
     </div>
@@ -216,8 +221,11 @@ export function KocList() {
 }
 
 function AddCreator({ onDone }: { onDone: () => void }) {
-  const { data, act } = useKoc();
+  const { data, act, staff, today } = useKoc();
+  const { userId } = useShell();
   const router = useRouter();
+  const owners = staff.filter((s) => s.active);
+  const toast = useToast();
   const taken = useMemo(() => new Set(data.creators.map((c) => c.trackingCode)), [data.creators]);
   const [f, setF] = useState({
     name: "",
@@ -232,7 +240,7 @@ function AddCreator({ onDone }: { onDone: () => void }) {
     videoPrice: "",
     phone: "",
     code: "",
-    ownerId: STAFF[1]?.id ?? "",
+    ownerId: owners.some((s) => s.id === userId) ? userId : (owners[0]?.id ?? ""),
     note: "",
   });
   const code = f.code || (f.name.trim() ? suggestCode(f.name, taken) : "");
@@ -242,6 +250,11 @@ function AddCreator({ onDone }: { onDone: () => void }) {
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const digits = f.phone.replace(/\D/g, "");
+    const id = nextCreatorId(data);
+    if (!f.ownerId) {
+      toast("Chọn người phụ trách trong showroom.", "err");
+      return;
+    }
     const ok = act(
       {
         type: "addCreator",
@@ -265,7 +278,7 @@ function AddCreator({ onDone }: { onDone: () => void }) {
               followers: Number(f.followers) || 0,
               avgViews: 0,
               engagementRate: 0,
-              updatedAt: KOC_TODAY,
+              updatedAt: today,
             },
           ],
           rates: Number(f.videoPrice)
@@ -285,7 +298,7 @@ function AddCreator({ onDone }: { onDone: () => void }) {
     );
     if (ok) {
       onDone();
-      router.push(`/kol/kc-${data.creators.length + 1}`);
+      router.push(`/kol/${id}`);
     }
   }
 
@@ -358,10 +371,11 @@ function AddCreator({ onDone }: { onDone: () => void }) {
           />
         </Field>
         <Field label="Người phụ trách">
-          <select className={input} value={f.ownerId} onChange={set("ownerId")}>
-            {STAFF.map((s) => (
+          <select className={input} value={f.ownerId} onChange={set("ownerId")} required>
+            {owners.length ? null : <option value="">Chưa có nhân sự</option>}
+            {owners.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.fullName}
+                {s.name}
               </option>
             ))}
           </select>

@@ -1,12 +1,12 @@
 "use client";
 
 import { Clapperboard } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { formatDate, formatDateTime, formatMoney, formatMoneyShort } from "@/lib/format";
 import { LEAD_STAGE_LABEL } from "@/lib/leads/labels";
-import { KOC_MANAGE, KOC_PAYOUT } from "@/lib/koc/actions";
-import { KOC_TODAY } from "@/lib/koc/data";
+import { KOC_MANAGE, KOC_PAYOUT, removeBlocker } from "@/lib/koc/actions";
 import {
   AUDIENCE_LABEL,
   FORMAT_LABEL,
@@ -35,8 +35,10 @@ const input = "rounded-control border border-line bg-surface px-2 py-1";
 const SAMPLE_LABEL = { with_creator: "Đang giữ", returned: "Đã thu hồi", gifted: "Tặng luôn" } as const;
 
 export function KocProfile({ id }: { id: string }) {
-  const { data, who, act, staffName } = useKoc();
+  const { data, who, act, staffName, staff, today } = useKoc();
+  const router = useRouter();
   const [booking, setBooking] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const c = data.creators.find((x) => x.id === id);
   if (!c)
     return (
@@ -48,7 +50,7 @@ export function KocProfile({ id }: { id: string }) {
   const s = creatorStats(data, c.id);
   const followers = c.channels.reduce((n, ch) => n + ch.followers, 0);
   const daysLeft = c.contract
-    ? Math.round((Date.parse(c.contract.endsOn) - Date.parse(KOC_TODAY)) / 86_400_000)
+    ? Math.round((Date.parse(c.contract.endsOn) - Date.parse(today)) / 86_400_000)
     : null;
   const leads = data.leads
     .filter((l) => l.creatorId === c.id)
@@ -90,6 +92,11 @@ export function KocProfile({ id }: { id: string }) {
               Đặt booking
             </button>
           ) : null}
+          {manage && !removeBlocker(data, c.id) ? (
+            <button type="button" className="c-btn" onClick={() => setRemoving(true)}>
+              Xóa hồ sơ
+            </button>
+          ) : null}
         </PageHead>
         <div className="c-hl">
           <div>
@@ -114,7 +121,32 @@ export function KocProfile({ id }: { id: string }) {
           </div>
           <div>
             <span className="c-lbl">Phụ trách</span>
-            <b>{staffName(c.ownerId)}</b>
+            {manage ? (
+              <select
+                aria-label="Đổi người phụ trách"
+                className={`${input} mt-0.5 block max-w-full font-semibold`}
+                value={c.ownerId}
+                onChange={(e) =>
+                  act(
+                    { type: "setOwner", id: c.id, ownerId: e.target.value },
+                    `Đã giao cho ${staffName(e.target.value)} phụ trách`,
+                  )
+                }
+              >
+                {staff.some((s) => s.id === c.ownerId && s.active) ? null : (
+                  <option value={c.ownerId}>{staffName(c.ownerId)} (đã nghỉ)</option>
+                )}
+                {staff
+                  .filter((s) => s.active)
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+              </select>
+            ) : (
+              <b>{staffName(c.ownerId)}</b>
+            )}
           </div>
           <div>
             <span className="c-lbl">Hợp đồng</span>
@@ -146,6 +178,26 @@ export function KocProfile({ id }: { id: string }) {
           </div>
         </div>
       </section>
+
+      {removing ? (
+        <section className="c-card c-cb flex flex-wrap items-center gap-2" aria-label="Xóa hồ sơ thêm nhầm">
+          <span className="text-err">
+            Xóa hồ sơ {c.name}? Chỉ dùng khi thêm nhầm; hồ sơ đã hợp tác thì đổi trạng thái Ngừng hợp tác.
+          </span>
+          <button
+            type="button"
+            className="c-btn text-err"
+            onClick={() => {
+              if (act({ type: "removeCreator", id: c.id }, `Đã xóa hồ sơ ${c.name}`)) router.push("/kol");
+            }}
+          >
+            Xóa hồ sơ
+          </button>
+          <button type="button" className="c-btn" onClick={() => setRemoving(false)}>
+            Giữ lại
+          </button>
+        </section>
+      ) : null}
 
       {booking ? <BookingForm creatorId={c.id} onDone={() => setBooking(false)} /> : null}
 

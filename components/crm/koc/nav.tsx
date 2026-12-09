@@ -3,8 +3,11 @@
 import { DemoBadge } from "@/components/record";
 import { FilterTabs } from "@/components/filter-tabs";
 
-// Tab con của khu KOL, KOC. Toàn khu đang chạy dữ liệu mô phỏng (chờ duyệt bảng database).
+import { useKoc } from "./provider";
+
+// Tab con của khu KOL, KOC. Bản demo gắn nhãn dữ liệu mô phỏng; bản thật chạy dữ liệu trong database.
 export function KocNav() {
+  const { live } = useKoc();
   return (
     <FilterTabs
       label="KOL, KOC"
@@ -15,9 +18,11 @@ export function KocNav() {
         { href: "/kol/performance", label: "Hiệu quả" },
       ]}
     >
-      <span className="hidden sm:inline">
-        <DemoBadge />
-      </span>
+      {live ? null : (
+        <span className="hidden sm:inline">
+          <DemoBadge />
+        </span>
+      )}
     </FilterTabs>
   );
 }

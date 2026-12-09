@@ -29,16 +29,6 @@ import { useKoc } from "./provider";
 // nghiệm thu → thanh toán. Mỗi bước có điều kiện (lib/koc/logic.ts) và kiểm quyền (lib/koc/actions.ts).
 
 const input = "rounded-control border border-line bg-surface px-2 py-1";
-const PRODUCTS = [
-  "Ghế massage DV-X9",
-  "Ghế massage DV-S7",
-  "Ghế massage DV-M5",
-  "Máy lọc nước ion kiềm DV-I3",
-  "Máy lọc nước RO DV-R10",
-  "Máy massage chân DV-F2",
-  "Bộ lõi lọc thay thế",
-  "Gối massage cổ",
-];
 
 const part = (iso: string, tz: string) => {
   const p = Object.fromEntries(
@@ -519,14 +509,18 @@ function PayoutForm({ booking: b, remaining }: { booking: Booking; remaining: nu
   );
 }
 
+/** Ngày yyyy-mm-dd cộng thêm số ngày (lịch, không phụ thuộc múi giờ máy). */
+const plusDays = (ymd: string, days: number) =>
+  new Date(Date.parse(`${ymd}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
 export function BookingForm({ onDone, creatorId }: { onDone: () => void; creatorId?: string }) {
-  const { data, act } = useKoc();
+  const { data, act, today, products } = useKoc();
   const choices = data.creators.filter((c) => c.status !== "paused" && c.status !== "ended");
   const [f, setF] = useState({
     creatorId: creatorId ?? choices[0]?.id ?? "",
     campaign: "",
     format: "short_video" as ContentFormat,
-    date: "2026-10-15",
+    date: plusDays(today, 7),
     time: "20:00",
     fee: "",
     commission: "",
@@ -630,8 +624,11 @@ export function BookingForm({ onDone, creatorId }: { onDone: () => void; creator
       </div>
       <fieldset className="m-0 mt-3 min-w-0 border-0 p-0">
         <legend className="c-lbl mb-1">Sản phẩm trong bài (gửi hàng mẫu)</legend>
+        {products.length ? null : (
+          <p className="m-0 text-text-weak">Danh mục sản phẩm chưa có sản phẩm nào để chọn.</p>
+        )}
         <div className="flex flex-wrap gap-1">
-          {PRODUCTS.map((p) => {
+          {products.map((p) => {
             const on = f.products.includes(p);
             return (
               <button

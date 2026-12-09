@@ -3,7 +3,6 @@
 import { CalendarDays } from "lucide-react";
 import Link from "next/link";
 
-import { KOC_TODAY } from "@/lib/koc/data";
 import { BOOKING_FLOW, BOOKING_LABEL, BOOKING_TONE, FORMAT_LABEL } from "@/lib/koc/logic";
 
 import { PageHead } from "../parts";
@@ -16,10 +15,10 @@ import { useKoc } from "./provider";
 const DAY_MS = 86_400_000;
 const vnDay = (iso: string) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(iso));
-const dayLabel = (ymd: string) => {
+const dayLabel = (ymd: string, today: string) => {
   const d = new Date(`${ymd}T12:00:00+07:00`);
   const diff = Math.round(
-    (Date.parse(`${ymd}T00:00:00+07:00`) - Date.parse(`${KOC_TODAY}T00:00:00+07:00`)) / DAY_MS,
+    (Date.parse(`${ymd}T00:00:00+07:00`) - Date.parse(`${today}T00:00:00+07:00`)) / DAY_MS,
   );
   const name = new Intl.DateTimeFormat("vi-VN", {
     weekday: "long",
@@ -31,8 +30,8 @@ const dayLabel = (ymd: string) => {
 };
 
 export function KocCalendar() {
-  const { data } = useKoc();
-  const from = Date.parse(`${KOC_TODAY}T00:00:00+07:00`);
+  const { data, today, now } = useKoc();
+  const from = Date.parse(`${today}T00:00:00+07:00`);
   const items = data.bookings
     .filter((b) => b.status !== "cancelled")
     .filter((b) => Date.parse(b.postAt) >= from - 3 * DAY_MS && Date.parse(b.postAt) < from + 21 * DAY_MS)
@@ -42,7 +41,7 @@ export function KocCalendar() {
   const prep = (b: (typeof items)[number]): string[] => {
     const out: string[] = [];
     const step = BOOKING_FLOW.indexOf(b.status);
-    const hoursLeft = (Date.parse(b.postAt) - Date.parse(`${KOC_TODAY}T09:00:00+07:00`)) / 3_600_000;
+    const hoursLeft = (Date.parse(b.postAt) - Date.parse(now)) / 3_600_000;
     if (b.status === "budget_pending") out.push("Chờ Owner duyệt ngân sách");
     if (b.status === "proposed") out.push("Chưa chốt booking");
     if (
@@ -73,9 +72,9 @@ export function KocCalendar() {
       </section>
       {days.length ? (
         days.map((d) => (
-          <section key={d} className="c-card" aria-label={dayLabel(d)}>
+          <section key={d} className="c-card" aria-label={dayLabel(d, today)}>
             <div className="c-ch">
-              <h2>{dayLabel(d)}</h2>
+              <h2>{dayLabel(d, today)}</h2>
             </div>
             <ul className="m-0 list-none px-4 pb-2">
               {items

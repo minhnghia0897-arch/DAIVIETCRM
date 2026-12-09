@@ -2220,6 +2220,54 @@ export type Database = {
           },
         ];
       };
+      koc_events: {
+        Row: {
+          actor_id: string;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          payload: NonNullable<Json>;
+          seq: number;
+          showroom_id: string;
+          type: string;
+        };
+        Insert: {
+          actor_id: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          payload?: NonNullable<Json>;
+          seq?: never;
+          showroom_id: string;
+          type: string;
+        };
+        Update: {
+          actor_id?: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          payload?: NonNullable<Json>;
+          seq?: never;
+          showroom_id?: string;
+          type?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "koc_events_actor_id_fkey";
+            columns: ["actor_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "koc_events_showroom_id_fkey";
+            columns: ["showroom_id"];
+            isOneToOne: false;
+            referencedRelation: "showrooms";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       landing_lead_log: {
         Row: {
           created_at: string;
@@ -6049,6 +6097,27 @@ export type Database = {
       is_absent_today: { Args: { p_user: string }; Returns: boolean };
       is_owner_user: { Args: { uid: string }; Returns: boolean };
       issue_order_stock: { Args: { p_order_id: string; p_serials?: Json }; Returns: string };
+      koc_append: {
+        Args: {
+          p_actor: string;
+          p_after: number;
+          p_audit?: Json;
+          p_payload: Json;
+          p_showroom: string;
+          p_type: string;
+        };
+        Returns: number;
+      };
+      koc_audit: {
+        Args: {
+          p_action: string;
+          p_actor: string;
+          p_entity_id: string;
+          p_metadata?: Json;
+          p_showroom: string;
+        };
+        Returns: undefined;
+      };
       lead_assignees: {
         Args: Record<PropertyKey, never>;
         Returns: {

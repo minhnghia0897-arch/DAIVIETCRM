@@ -15,7 +15,6 @@ const OWNER_SCREENS: [string, string][] = [
   ["/landing-pages", "Landing page"],
   ["/channels", "Kênh & nội dung"],
   ["/kol", "KOL, KOC"],
-  ["/kol/koc-ansan", "Vợ chồng Ansan"],
   ["/kol/bookings", "Booking"],
   ["/kol/calendar", "Lịch đăng"],
   ["/kol/performance", "Hiệu quả"],
