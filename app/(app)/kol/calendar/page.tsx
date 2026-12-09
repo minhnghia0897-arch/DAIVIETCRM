@@ -1,9 +1,6 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { KocCalendar } from "@/components/crm/koc/calendar";
-
-export const metadata: Metadata = { title: "Lịch đăng KOL, KOC · Đại Việt CRM" };
-
+// Bản thật chưa có phần này (làm đợt sau, sau danh sách và mã giới thiệu); bản demo tĩnh giữ màn mô phỏng.
 export default function Page() {
-  return <KocCalendar />;
+  redirect("/kol");
 }

@@ -1531,6 +1531,135 @@ export type Database = {
           },
         ];
       };
+      creator_channels: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          creator_id: string;
+          followers: number;
+          handle: string;
+          id: string;
+          platform: string;
+          showroom_id: string;
+          sort: number;
+          updated_at: string;
+          url: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          creator_id: string;
+          followers?: number;
+          handle: string;
+          id?: string;
+          platform: string;
+          showroom_id: string;
+          sort?: number;
+          updated_at?: string;
+          url?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          creator_id?: string;
+          followers?: number;
+          handle?: string;
+          id?: string;
+          platform?: string;
+          showroom_id?: string;
+          sort?: number;
+          updated_at?: string;
+          url?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "creator_channels_creator_id_fkey";
+            columns: ["creator_id"];
+            isOneToOne: false;
+            referencedRelation: "creators";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "creator_channels_showroom_id_fkey";
+            columns: ["showroom_id"];
+            isOneToOne: false;
+            referencedRelation: "showrooms";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      creators: {
+        Row: {
+          audience_market: string | null;
+          created_at: string;
+          created_by: string | null;
+          deleted_at: string | null;
+          display_name: string;
+          id: string;
+          kind: string;
+          lives_in: string | null;
+          note: string | null;
+          owner_id: string | null;
+          real_name: string | null;
+          showroom_id: string;
+          status: string;
+          topics: string[];
+          tracking_code: string;
+          updated_at: string;
+        };
+        Insert: {
+          audience_market?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          deleted_at?: string | null;
+          display_name: string;
+          id?: string;
+          kind?: string;
+          lives_in?: string | null;
+          note?: string | null;
+          owner_id?: string | null;
+          real_name?: string | null;
+          showroom_id: string;
+          status?: string;
+          topics?: string[];
+          tracking_code: string;
+          updated_at?: string;
+        };
+        Update: {
+          audience_market?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          deleted_at?: string | null;
+          display_name?: string;
+          id?: string;
+          kind?: string;
+          lives_in?: string | null;
+          note?: string | null;
+          owner_id?: string | null;
+          real_name?: string | null;
+          showroom_id?: string;
+          status?: string;
+          topics?: string[];
+          tracking_code?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "creators_owner_id_fkey";
+            columns: ["owner_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "creators_showroom_id_fkey";
+            columns: ["showroom_id"];
+            isOneToOne: false;
+            referencedRelation: "showrooms";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       customer_lifecycle: {
         Row: {
           contact_id: string;
@@ -2401,6 +2530,7 @@ export type Database = {
           contact_id: string;
           created_at: string;
           created_by: string | null;
+          creator_id: string | null;
           deleted_at: string | null;
           first_contact_at: string | null;
           flags: string[];
@@ -2430,6 +2560,7 @@ export type Database = {
           contact_id: string;
           created_at?: string;
           created_by?: string | null;
+          creator_id?: string | null;
           deleted_at?: string | null;
           first_contact_at?: string | null;
           flags?: string[];
@@ -2458,6 +2589,7 @@ export type Database = {
           contact_id?: string;
           created_at?: string;
           created_by?: string | null;
+          creator_id?: string | null;
           deleted_at?: string | null;
           first_contact_at?: string | null;
           flags?: string[];
@@ -2506,6 +2638,13 @@ export type Database = {
             columns: ["contact_id"];
             isOneToOne: false;
             referencedRelation: "customer_list";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "leads_creator_id_fkey";
+            columns: ["creator_id"];
+            isOneToOne: false;
+            referencedRelation: "creators";
             referencedColumns: ["id"];
           },
           {
@@ -5792,6 +5931,7 @@ export type Database = {
           contact_id: string;
           created_at: string;
           created_by: string | null;
+          creator_id: string | null;
           deleted_at: string | null;
           first_contact_at: string | null;
           flags: string[];
@@ -5997,12 +6137,23 @@ export type Database = {
         Returns: string;
       };
       create_telegram_link_code: { Args: Record<PropertyKey, never>; Returns: string };
+      creator_stats: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          creator_id: string;
+          leads: number;
+          leads_30d: number;
+          orders: number;
+          revenue: number;
+        }[];
+      };
       cron_token_ok: { Args: { p_token: string }; Returns: boolean };
       current_price: { Args: { p_at?: string; p_variant_id: string }; Returns: number };
       current_showroom_id: { Args: Record<PropertyKey, never>; Returns: string };
       delete_contact_address: { Args: { p_id: string }; Returns: undefined };
       delete_contact_note: { Args: { p_id: string }; Returns: undefined };
       delete_content_item: { Args: { p_id: string }; Returns: undefined };
+      delete_creator: { Args: { p_id: string }; Returns: undefined };
       delete_integration_secret: { Args: { p_key: string; p_name: string }; Returns: boolean };
       delete_order: { Args: { p_order_id: string; p_reason: string }; Returns: undefined };
       delete_tag: { Args: { p_tag_id: string }; Returns: undefined };
@@ -6223,6 +6374,7 @@ export type Database = {
       save_combo: { Args: { p: Json }; Returns: string };
       save_contact_address: { Args: { p: Json }; Returns: string };
       save_content_item: { Args: { p: Json }; Returns: string };
+      save_creator: { Args: { p: Json }; Returns: string };
       save_discount_limit: { Args: { p_max_pct: number; p_role_id: string }; Returns: undefined };
       save_landing_page: { Args: { p: Json }; Returns: string };
       save_landing_product: { Args: { p: Json }; Returns: undefined };
@@ -6243,6 +6395,7 @@ export type Database = {
       set_contact_note_pinned: { Args: { p_id: string; p_pinned: boolean }; Returns: undefined };
       set_conversation_done: { Args: { p_conversation_id: string; p_done: boolean }; Returns: undefined };
       set_integration_secret: { Args: { p_key: string; p_name: string; p_value: string }; Returns: string };
+      set_lead_creator: { Args: { p_code: string; p_lead_id: string }; Returns: undefined };
       set_lead_recipient: {
         Args: { p_lead_id: string; p_name?: string; p_relation?: string; p_self: boolean };
         Returns: string;

@@ -60,6 +60,8 @@ const ACTION_LABEL: Record<string, string> = {
   "order.cancel": "Hủy đơn",
   "order.delete": "Xóa đơn",
   "data.demo_cleanup": "Dọn dữ liệu chạy thử",
+  "creator.save": "Lưu KOL, KOC",
+  "creator.delete": "Xóa KOL, KOC",
 };
 
 export function auditActionLabel(action: string): string {

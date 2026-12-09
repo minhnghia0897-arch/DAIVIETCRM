@@ -22,6 +22,8 @@ export interface LiveLeadData {
   id: string;
   stage: string;
   sourceLabel: string;
+  /** KOL, KOC khách nhắc mã giới thiệu (null khi chưa ghi). */
+  creator: { code: string; name: string } | null;
   lostLabel: string | null;
   ownerName: string | null;
   mine: boolean;
@@ -93,6 +95,7 @@ export interface LiveLeadActions {
   loadConversation(i: {
     conversationId: string;
   }): Promise<{ ok: true; messages: LeadChatMessage[]; more: boolean } | { ok: false; message: string }>;
+  setLeadCreator(i: { leadId: string; code: string }): Promise<Result>;
 }
 
 const STAGE_ORDER = ["new", "contacted", "demo", "quoted", "deposit", "won"];
@@ -128,6 +131,8 @@ export function LeadLive({ data, actions }: { data: LiveLeadData; actions: LiveL
   const closed = d.stage === "won" || d.stage === "lost";
   // Cùng luật với database (assert_lead_editor): sửa mọi lead, hoặc lead mình đang giữ.
   const canEdit = !closed && (can("lead.edit_all") || (can("lead.edit_own") && d.mine));
+  // Ghi mã KOL, KOC được cả khi lead đã thắng, thất bại (khách nhắc mã muộn): database kiểm cùng quyền sửa lead.
+  const canCredit = can("lead.edit_all") || (can("lead.edit_own") && d.mine);
   const canReveal = can("contact.phone_reveal") || (can("contact.phone_reveal_assigned") && d.mine);
   const missing = missingInfo(d);
   const stageIdx = STAGE_ORDER.indexOf(d.stage);
@@ -324,6 +329,7 @@ export function LeadLive({ data, actions }: { data: LiveLeadData; actions: LiveL
 
             <div className="min-w-0 space-y-3">
               <p className="c-lbl m-0">Nguồn: {d.sourceLabel}</p>
+              <CreatorCode d={d} canEdit={canCredit} pending={pending} run={run} actions={actions} />
               <LeadConversations d={d} load={actions.loadConversation} />
               <div>
                 <b>Việc đang mở</b>
@@ -692,6 +698,79 @@ function CallLogForm({
         </button>
       </div>
     </form>
+  );
+}
+
+function CreatorCode({ d, canEdit, pending, run, actions }: PartProps) {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState(d.creator?.code ?? "");
+  return (
+    <div>
+      <p className="c-lbl m-0">
+        KOL, KOC giới thiệu:{" "}
+        {d.creator ? (
+          <b className="text-text">
+            {d.creator.name} (mã {d.creator.code})
+          </b>
+        ) : (
+          "chưa có"
+        )}
+        {canEdit && !open ? (
+          <button
+            type="button"
+            className="c-btn ml-1.5"
+            onClick={() => {
+              setCode(d.creator?.code ?? "");
+              setOpen(true);
+            }}
+          >
+            {d.creator ? "Đổi mã" : "Ghi mã"}
+          </button>
+        ) : null}
+      </p>
+      {open ? (
+        <form
+          className="mt-1 flex flex-wrap gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(
+              () => actions.setLeadCreator({ leadId: d.id, code }),
+              () => setOpen(false),
+            );
+          }}
+        >
+          <input
+            aria-label="Mã giới thiệu KOL, KOC"
+            placeholder="Mã khách nhắc, ví dụ HANG01"
+            value={code}
+            maxLength={12}
+            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+            className="min-w-0 flex-1 rounded-control border border-line bg-surface px-2 py-1"
+          />
+          <button type="submit" className="c-btn" disabled={pending || (code.length > 0 && code.length < 3)}>
+            Lưu mã
+          </button>
+          {d.creator ? (
+            <button
+              type="button"
+              className="c-btn"
+              disabled={pending}
+              onClick={() =>
+                run(
+                  () => actions.setLeadCreator({ leadId: d.id, code: "" }),
+                  () => setOpen(false),
+                )
+              }
+            >
+              Bỏ mã
+            </button>
+          ) : null}
+          <button type="button" className="c-btn" onClick={() => setOpen(false)}>
+            Hủy
+          </button>
+        </form>
+      ) : null}
+    </div>
   );
 }
 

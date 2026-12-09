@@ -281,6 +281,38 @@ export async function addImportantDate(input: z.infer<typeof dateSchema>): Promi
 }
 
 // ---------------------------------------------------------------------------
+// Mã giới thiệu KOL, KOC khách nhắc khi gọi, nhắn tin (migration 20261209000100_creators.sql, set_lead_creator)
+// ---------------------------------------------------------------------------
+
+const creatorSchema = z.object({
+  leadId: z.uuid(),
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^([A-Z0-9]{3,12})?$/),
+});
+
+export async function setLeadCreator(input: z.input<typeof creatorSchema>): Promise<ActionResult> {
+  const user = await requireUser();
+  if (user.viewAs) return READ_ONLY;
+  const parsed = creatorSchema.safeParse(input);
+  if (!parsed.success)
+    return { ok: false, message: "Mã giới thiệu gồm 3 đến 12 chữ in hoa không dấu hoặc số." };
+  const p = parsed.data;
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_lead_creator", { p_lead_id: p.leadId, p_code: p.code });
+  if (error) {
+    if (error.message === "code_unknown")
+      return { ok: false, message: `Chưa có KOL, KOC nào dùng mã ${p.code}. Kiểm lại mã với khách.` };
+    return { ok: false, message: friendly(error.code) };
+  }
+  revalidatePath("/kol");
+  return done(p.leadId, p.code ? `Đã ghi mã giới thiệu ${p.code}` : "Đã bỏ mã giới thiệu");
+}
+
+// ---------------------------------------------------------------------------
 // Xem tin Messenger, Zalo của khách ngay trên hồ sơ lead để đối chiếu (chỉ đọc). RLS can_see_conversation quyết định
 // ai đọc được: người giữ lead của hội thoại, hoặc người có message.view_all; không mở thêm quyền nào.
 // ---------------------------------------------------------------------------

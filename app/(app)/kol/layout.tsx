@@ -1,17 +1,9 @@
-import { KocNav } from "@/components/crm/koc/nav";
-import { KocProvider } from "@/components/crm/koc/provider";
 import { requireAnyPermission } from "@/lib/auth/session";
 import { KOC_VIEW } from "@/lib/koc/actions";
 
-// Khu KOL, KOC: đang chạy bằng dữ liệu mô phỏng (lib/koc/data.ts), bảng database chờ duyệt.
+// Khu KOL, KOC chạy dữ liệu thật (migration 20261209000100_creators.sql): danh sách, hồ sơ, mã giới thiệu. Booking,
+// lịch đăng, hiệu quả hoàn vốn làm đợt sau nên bản thật chưa có các tab đó (bản demo tĩnh giữ nguyên).
 export default async function KocLayout({ children }: LayoutProps<"/kol">) {
   await requireAnyPermission(KOC_VIEW);
-  return (
-    <KocProvider>
-      <div className="mx-auto max-w-7xl space-y-4">
-        <KocNav />
-        {children}
-      </div>
-    </KocProvider>
-  );
+  return <div className="mx-auto max-w-7xl space-y-4">{children}</div>;
 }
