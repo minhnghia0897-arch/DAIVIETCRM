@@ -64,3 +64,52 @@ test("telesale không có nút nhập file", async ({ page }, testInfo) => {
   await expect(page.getByRole("button", { name: "Tạo lead" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Nhập file" })).toHaveCount(0);
 });
+
+test("danh sách lead không giới hạn, 20 lead một trang; đổi bộ lọc thì về trang 1", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "laptop", "Ghi vào database, chỉ chạy một lần");
+  await login(page, USERS.saleAdmin);
+  const prefix = `Khách trang ${tail.slice(-4)}`;
+  const many = [
+    "ho_ten,so_dien_thoai,quoc_gia,tinh_nguoi_nhan,san_pham,ngay_lien_he_gan_nhat,ghi_chu,nguoi_phu_trach_cu",
+    ...Array.from(
+      { length: 25 },
+      (_, i) =>
+        `${prefix} ${String(i + 1).padStart(2, "0")},091${tail.slice(-4)}${String(i).padStart(3, "0")},VN,,,,,`,
+    ),
+  ].join("\n");
+  await page.goto("/leads");
+  await page.getByRole("button", { name: "Nhập file" }).click();
+  const panel = page.getByRole("region", { name: "Nhập file lead" });
+  await panel.getByLabel("Chọn tệp CSV").setInputFiles({
+    name: "nhieu-lead.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(many),
+  });
+  await expect(panel.getByRole("status").first()).toContainText("25 hợp lệ");
+  await panel.getByRole("button", { name: "Nhập 25 dòng" }).click();
+  await expect(panel.getByRole("status", { name: "Kết quả nhập" })).toContainText("Đã nhập 25 lead mới");
+
+  await page.goto(`/leads?view=unassigned&q=${encodeURIComponent(prefix)}`);
+  await expect(page.getByText("25 lead, trang 1/2")).toBeVisible();
+  const table = page.getByRole("table");
+  await expect(table.getByRole("link", { name: new RegExp(prefix) })).toHaveCount(20);
+  const pager = page.getByRole("navigation", { name: "Trang danh sách lead" });
+  await expect(pager).toContainText("Lead 1–20 trong 25");
+  await expect(pager.getByRole("link", { name: "Trang 1" })).toHaveAttribute("aria-current", "page");
+
+  await pager.getByRole("link", { name: "Trang sau" }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(page.getByText("25 lead, trang 2/2")).toBeVisible();
+  await expect(table.getByRole("link", { name: new RegExp(prefix) })).toHaveCount(5);
+  await expect(pager).toContainText("Lead 21–25 trong 25");
+  await expect(pager.getByRole("link", { name: "Trang sau" })).toHaveCount(0);
+
+  // Trang hỏi vượt quá thì hiện trang cuối; đổi bộ lọc thì về trang 1.
+  await page.goto(`/leads?view=unassigned&q=${encodeURIComponent(prefix)}&page=9`);
+  await expect(page.getByText("25 lead, trang 2/2")).toBeVisible();
+  await page.getByLabel("Thị trường").selectOption("VN");
+  await expect(page).not.toHaveURL(/page=/);
+  await expect(page.getByText("25 lead, trang 1/2")).toBeVisible();
+});

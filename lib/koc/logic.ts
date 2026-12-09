@@ -240,7 +240,7 @@ export function formatRoas(v: number | null): string {
 
 /** Mã giới thiệu gợi ý từ tên: bỏ dấu, chữ in, tối đa 8 ký tự, kèm số cho khỏi trùng. */
 export function suggestCode(name: string, taken: ReadonlySet<string>): string {
-  const base =
+  let base =
     name
       .normalize("NFD")
       .replace(/[̀-ͯ]/g, "")
@@ -248,6 +248,8 @@ export function suggestCode(name: string, taken: ReadonlySet<string>): string {
       .toUpperCase()
       .replace(/[^A-Z0-9]/g, "")
       .slice(0, 8) || "KOC";
+  // Mã cần ít nhất 3 ký tự (database kiểm): tên quá ngắn như "An" thì thêm đuôi KOC.
+  if (base.length < 3) base = `${base}KOC`;
   for (let i = 1; i < 1000; i++) {
     const code = i === 1 ? base : `${base}${i}`;
     if (!taken.has(code)) return code;

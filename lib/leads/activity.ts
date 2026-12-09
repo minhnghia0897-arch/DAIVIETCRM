@@ -41,11 +41,13 @@ const KIND: Record<string, string> = {
   quote_viewed: "Báo giá",
   quote_accepted: "Báo giá",
   order_status_changed: "Đơn hàng",
+  order_deleted: "Đơn hàng",
   payment_recorded: "Thanh toán",
   payment_confirmed: "Thanh toán",
   payment_rejected: "Thanh toán",
   delivery_step: "Giao lắp",
   warranty_created: "Bảo hành",
+  creator_attributed: "KOL, KOC",
 };
 
 const DELIVERY_STEP: Record<string, string> = {
@@ -220,6 +222,13 @@ export function describeEvent(
       return {
         kind,
         text: `Đơn ${str(payload.code)}: ${ORDER_STATUS_LIVE[str(payload.to)]?.label ?? str(payload.to)}`,
+      };
+    case "order_deleted":
+      return { kind, text: `Đơn ${str(payload.code)} đã bị xóa (nhập sai hoặc chạy thử)` };
+    case "creator_attributed":
+      return {
+        kind,
+        text: payload.code ? `Ghi mã giới thiệu KOL, KOC ${str(payload.code)}` : "Bỏ mã giới thiệu KOL, KOC",
       };
     case "payment_recorded":
     case "payment_confirmed":

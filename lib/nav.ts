@@ -58,6 +58,7 @@ export const LIVE_SCREENS = [
   "/campaigns",
   "/content",
   "/landing-pages",
+  "/kol",
   "/settings/users",
   "/settings/permissions",
   "/settings/audit",
@@ -77,6 +78,7 @@ export const LIVE_SCREENS = [
   "/gifts",
   "/inventory",
   "/policies",
+  "/reports",
 ];
 
 /** Màn thật chỉ đúng đường dẫn này, còn màn con vẫn có thể mô phỏng (Tổng quan đội; Kèm cặp, Bàn giao còn mô phỏng). */
@@ -144,8 +146,8 @@ export const NAV_TABS: NavTab[] = [
     anyOf: ["message.zalo_send", "message.messenger_send", "message.view_all"],
     ready: true,
   },
-  // Phòng Marketing (duyệt 10/10/2026): tổng quan, chiến dịch, lịch nội dung, landing page thật; Kênh & nội dung, KOL,
-  // KOC vẫn mô phỏng.
+  // Phòng Marketing (duyệt 10/10/2026): tổng quan, chiến dịch, lịch nội dung, landing page, KOL, KOC (danh sách và mã
+  // giới thiệu, 09/12/2026) thật; Kênh & nội dung vẫn mô phỏng.
   {
     href: "/marketing",
     label: "Marketing",

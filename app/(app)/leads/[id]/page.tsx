@@ -21,6 +21,7 @@ import {
   moveToDemo,
   revealPhone,
   setBuyerMarket,
+  setLeadCreator,
   setRecipient,
   updateLeadInfo,
 } from "./actions";
@@ -40,7 +41,7 @@ export default async function Page({ params }: PageProps<"/leads/[id]">) {
   // prettier-ignore
   const { data: lead } = await supabase
     .from("leads")
-    .select("id, stage, source, keep_surprise, recipient_province, occasion_id, occasion_date, budget_range_id, assigned_to, first_contact_at, sla_due_at, window_wait_until, created_at, contact_id, recipient_contact_id, buyer:contacts!leads_contact_id_fkey(id, full_name, country_of_residence, city), recipient:contacts!leads_recipient_contact_id_fkey(id, full_name, relation_in_household), owner:profiles!leads_assigned_to_fkey(full_name), lost:lost_reasons(label)")
+    .select("id, stage, source, keep_surprise, recipient_province, occasion_id, occasion_date, budget_range_id, assigned_to, first_contact_at, sla_due_at, window_wait_until, created_at, contact_id, recipient_contact_id, buyer:contacts!leads_contact_id_fkey(id, full_name, country_of_residence, city), recipient:contacts!leads_recipient_contact_id_fkey(id, full_name, relation_in_household), owner:profiles!leads_assigned_to_fkey(full_name), lost:lost_reasons(label), creator:creators(display_name, tracking_code)")
     .eq("id", id)
     .maybeSingle();
   if (!lead || !lead.buyer) notFound();
@@ -159,6 +160,7 @@ export default async function Page({ params }: PageProps<"/leads/[id]">) {
     id: lead.id,
     stage: lead.stage,
     sourceLabel: leadSourceLabel(lead.source),
+    creator: lead.creator ? { code: lead.creator.tracking_code, name: lead.creator.display_name } : null,
     lostLabel: lead.lost?.label ?? null,
     ownerName: lead.owner?.full_name ?? null,
     mine,
@@ -232,6 +234,7 @@ export default async function Page({ params }: PageProps<"/leads/[id]">) {
         markLost,
         addImportantDate,
         loadConversation,
+        setLeadCreator,
       }}
     />
   );

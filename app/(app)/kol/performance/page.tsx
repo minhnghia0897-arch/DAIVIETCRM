@@ -1,9 +1,6 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { KocPerformance } from "@/components/crm/koc/performance";
-
-export const metadata: Metadata = { title: "Hiệu quả KOL, KOC · Đại Việt CRM" };
-
+// Bản thật chưa có phần này (làm đợt sau, sau danh sách và mã giới thiệu); bản demo tĩnh giữ màn mô phỏng.
 export default function Page() {
-  return <KocPerformance />;
+  redirect("/kol");
 }
