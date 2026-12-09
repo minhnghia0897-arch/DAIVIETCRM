@@ -1,46 +1,122 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { useToast } from "@/components/ui/toast";
-import { STAFF } from "@/lib/demo/data";
+import { browserClient } from "@/lib/db/browser";
 import { kocDenied, kocReducer, type KocAction, type KocWho } from "@/lib/koc/actions";
-import { kocSeed } from "@/lib/koc/data";
-import type { KocData } from "@/lib/koc/types";
+import type { ContractFile, KocData } from "@/lib/koc/types";
 
 import { useShell } from "../shell-context";
-import { useCrm } from "../store";
 
-// Dữ liệu KOL, KOC của bản demo, sống trong khu /kol (đổi tab con không mất). Mọi thao tác đi qua kocDenied
-// trước khi đổi dữ liệu, như server action của bản thật.
+// Dữ liệu KOL, KOC sống trong khu /kol (đổi tab con không mất). Mọi thao tác đi qua kocDenied trước khi đổi dữ liệu.
+// Bản demo: dữ liệu mô phỏng trong trình duyệt. Bản thật (có `server`): đổi ngay trên màn rồi gửi server action; server
+// kiểm lại, ghi vào database và trả dữ liệu mới; server từ chối thì báo lỗi và tải lại dữ liệu thật.
 
-type Act = (a: DistributiveOmit<KocAction, "actor" | "at">, ok?: string) => boolean;
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+export type KocInput = DistributiveOmit<KocAction, "actor" | "at">;
+type Act = (a: KocInput, ok?: string) => boolean;
+type Result = { ok: true; message: string } | { ok: false; message: string };
+
+export interface KocStaff {
+  id: string;
+  name: string;
+  /** Còn làm trong showroom: chỉ người còn làm mới được chọn làm người phụ trách. */
+  active: boolean;
+}
+
+/** Server action của bản thật (app/(app)/kol/actions.ts). */
+export interface KocServer {
+  act: (input: KocInput, ok?: string) => Promise<Result>;
+  prepareUpload: (input: {
+    creatorId: string;
+    kind: ContractFile["kind"];
+    name: string;
+    mime: string;
+    size: number;
+  }) => Promise<{ ok: true; path: string; token: string } | { ok: false; message: string }>;
+  attachFile: (input: {
+    creatorId: string;
+    kind: ContractFile["kind"];
+    name: string;
+    mime: string;
+    size: number;
+    path: string;
+  }) => Promise<Result>;
+  openFile: (input: { creatorId: string; fileId: string }) => Promise<{ ok: true; url: string } | Result>;
+}
+
+export interface KocFiles {
+  upload: (creatorId: string, kind: ContractFile["kind"], file: File) => Promise<boolean>;
+  open: (creatorId: string, fileId: string) => Promise<void>;
+}
+
+/** Một dòng so sánh với kênh khác ở màn Hiệu quả (bản demo). */
+export interface KocCompareRow {
+  name: string;
+  costPerOrder: number;
+  roas: number;
+}
 
 interface KocCtx {
   data: KocData;
   who: KocWho;
   act: Act;
   /** Kiểm trước một thao tác để ẩn nút không được dùng (DESIGN.md 2, điều 4). */
-  can: (a: DistributiveOmit<KocAction, "actor" | "at">) => boolean;
+  can: (a: KocInput) => boolean;
   staffName: (id: string) => string;
+  /** Nhân sự của showroom (người phụ trách chọn trong danh sách này). */
+  staff: KocStaff[];
+  /** Hôm nay theo giờ VN (yyyy-mm-dd). */
+  today: string;
+  /** Thời điểm hiện tại (UTC) để tính giờ còn lại tới lúc đăng. */
+  now: string;
+  /** Tên sản phẩm chọn khi đặt booking, gửi hàng mẫu. */
+  products: string[];
+  /** Đang chạy dữ liệu thật. */
+  live: boolean;
+  /** Tải, mở tệp hợp đồng ở bản thật (bucket riêng tư); null ở bản demo. */
+  files: KocFiles | null;
+  compare: KocCompareRow[] | null;
 }
 
 const Ctx = createContext<KocCtx | null>(null);
 
-export function KocProvider({ children }: { children: React.ReactNode }) {
-  const [data, dispatch] = useReducer(kocReducer, undefined, kocSeed);
+export function KocProvider({
+  initial,
+  staff,
+  today,
+  now,
+  products,
+  readOnly,
+  server,
+  compare,
+  children,
+}: {
+  initial: KocData;
+  staff: KocStaff[];
+  today: string;
+  now: string;
+  products: string[];
+  readOnly: boolean;
+  server?: KocServer;
+  compare?: KocCompareRow[];
+  children: React.ReactNode;
+}) {
+  // Server gửi dữ liệu mới (sau khi ghi, hoặc tải lại) thì thay cả bản đang hiện trên màn.
+  const [state, setState] = useState({ base: initial, data: initial });
+  if (state.base !== initial) setState({ base: initial, data: initial });
+  const data = state.base === initial ? state.data : initial;
+
   const { perms, isOwner, userId } = useShell();
-  const { who: crmWho } = useCrm();
   const toast = useToast();
+  const router = useRouter();
   const latest = useRef(data);
   useEffect(() => {
     latest.current = data;
   }, [data]);
-  const who = useMemo<KocWho>(
-    () => ({ perms, isOwner, readOnly: Boolean(crmWho.readOnly) }),
-    [perms, isOwner, crmWho.readOnly],
-  );
+  const who = useMemo<KocWho>(() => ({ perms, isOwner, readOnly }), [perms, isOwner, readOnly]);
 
   const act = useCallback<Act>(
     (partial, ok) => {
@@ -50,20 +126,93 @@ export function KocProvider({ children }: { children: React.ReactNode }) {
         toast(why, "err");
         return false;
       }
-      dispatch(a);
-      if (ok) toast(ok, "ok");
+      const next = kocReducer(latest.current, a);
+      latest.current = next;
+      setState((s) => ({ ...s, data: next }));
+      if (!server) {
+        if (ok) toast(ok, "ok");
+        return true;
+      }
+      void server
+        .act(partial, ok)
+        .catch(() => ({ ok: false, message: "Chưa lưu được, kiểm tra mạng rồi thử lại." }) as Result)
+        .then((r) => {
+          if (r.ok) {
+            if (ok) toast(r.message, "ok");
+            return;
+          }
+          toast(r.message, "err");
+          router.refresh();
+        });
       return true;
     },
-    [who, userId, toast],
+    [who, userId, toast, server, router],
   );
   const can = useCallback(
-    (partial: DistributiveOmit<KocAction, "actor" | "at">) =>
-      kocDenied(data, { ...partial, actor: userId, at: "" } as KocAction, who) === null,
+    (partial: KocInput) => kocDenied(data, { ...partial, actor: userId, at: "" } as KocAction, who) === null,
     [data, who, userId],
   );
-  const staffName = useCallback((id: string) => STAFF.find((s) => s.id === id)?.fullName ?? "Người khác", []);
+  const staffName = useCallback(
+    (id: string) => staff.find((s) => s.id === id)?.name ?? "Người khác",
+    [staff],
+  );
 
-  const value = useMemo(() => ({ data, who, act, can, staffName }), [data, who, act, can, staffName]);
+  const files = useMemo<KocFiles | null>(() => {
+    if (!server) return null;
+    return {
+      async upload(creatorId, kind, file) {
+        const meta = { creatorId, kind, name: file.name, mime: file.type, size: file.size };
+        const prep = await server.prepareUpload(meta);
+        if (!prep.ok) {
+          toast(prep.message, "err");
+          return false;
+        }
+        const sb = browserClient();
+        const up = sb
+          ? await sb.storage.from("koc-contracts").uploadToSignedUrl(prep.path, prep.token, file, {
+              contentType: file.type,
+            })
+          : { error: new Error("no client") };
+        if (up.error) {
+          toast("Chưa tải được tệp lên, kiểm tra mạng rồi thử lại.", "err");
+          return false;
+        }
+        const r = await server.attachFile({ ...meta, path: prep.path });
+        toast(r.message, r.ok ? "ok" : "err");
+        return r.ok;
+      },
+      async open(creatorId, fileId) {
+        // Mở cửa sổ trước khi chờ server để trình duyệt không chặn cửa sổ bật lên.
+        const w = window.open("", "_blank");
+        const r = await server.openFile({ creatorId, fileId });
+        if ("url" in r) {
+          if (w) w.location.href = r.url;
+          else window.location.href = r.url;
+          return;
+        }
+        w?.close();
+        toast(r.message, "err");
+      },
+    };
+  }, [server, toast]);
+
+  const value = useMemo(
+    () => ({
+      data,
+      who,
+      act,
+      can,
+      staffName,
+      staff,
+      today,
+      now,
+      products,
+      live: Boolean(server),
+      files,
+      compare: compare ?? null,
+    }),
+    [data, who, act, can, staffName, staff, today, now, products, server, files, compare],
+  );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

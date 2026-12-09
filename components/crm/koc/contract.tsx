@@ -3,9 +3,9 @@
 import { FileText, Upload } from "lucide-react";
 import { useState } from "react";
 
+import { useToast } from "@/components/ui/toast";
 import { formatDate } from "@/lib/format";
 import { CONTRACT_FILE_TYPES, KOC_MANAGE } from "@/lib/koc/actions";
-import { KOC_TODAY } from "@/lib/koc/data";
 import type { Contract, ContractFile, Creator } from "@/lib/koc/types";
 
 import { Field } from "./list";
@@ -13,7 +13,7 @@ import { useKoc } from "./provider";
 
 // Hợp đồng của một KOL, KOC trên hồ sơ: điều khoản chính (thời hạn, hoa hồng, độc quyền, quyền dùng lại nội dung)
 // và tệp đính kèm (hợp đồng chính, phụ lục, biên bản nghiệm thu). Bản demo giữ tệp trong trình duyệt suốt phiên;
-// bản thật lưu ở Storage riêng tư, mở bằng link ký ngắn hạn (docs/open-questions.md mục 35).
+// bản thật lưu ở bucket riêng tư koc-contracts, mở bằng link ký hết hạn sau 5 phút (app/(app)/kol/actions.ts).
 
 const input = "rounded-control border border-line bg-surface px-2 py-1";
 const STATUS = { draft: "Bản nháp", signed: "Đã ký", expired: "Hết hạn" } as const;
@@ -93,12 +93,27 @@ function ContractFiles({
   contract: Contract;
   manage: boolean;
 }) {
-  const { act, staffName } = useKoc();
+  const { act, staffName, files: live } = useKoc();
   const [kind, setKind] = useState<ContractFile["kind"]>(contract.files.length ? "appendix" : "contract");
   const [removing, setRemoving] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const toast = useToast();
 
-  function upload(files: FileList | null) {
-    for (const file of Array.from(files ?? [])) {
+  async function upload(files: FileList | null) {
+    const list = Array.from(files ?? []);
+    if (live) {
+      setUploading(true);
+      for (const file of list) {
+        if (!CONTRACT_FILE_TYPES[file.type]) {
+          toast(`${file.name}: chỉ nhận tệp PDF, ảnh JPG, PNG hoặc Word.`, "err");
+          continue;
+        }
+        await live.upload(creatorId, kind, file);
+      }
+      setUploading(false);
+      return;
+    }
+    for (const file of list) {
       const url = URL.createObjectURL(file);
       const ok = act(
         {
@@ -125,6 +140,14 @@ function ContractFiles({
                   <a href={f.url} target="_blank" rel="noreferrer" className="c-link break-all">
                     {f.name}
                   </a>
+                ) : live && f.path ? (
+                  <button
+                    type="button"
+                    className="c-link break-all text-left"
+                    onClick={() => void live.open(creatorId, f.id)}
+                  >
+                    {f.name}
+                  </button>
                 ) : (
                   <span className="break-all">{f.name}</span>
                 )}
@@ -133,7 +156,7 @@ function ContractFiles({
                 </span>
                 <span className="c-lbl block">
                   {staffName(f.uploadedBy)} tải lên {formatDate(f.uploadedAt)}
-                  {f.url ? "" : ", tệp mẫu chưa có bản thật"}
+                  {f.url || f.path ? "" : ", tệp mẫu chưa có bản thật"}
                 </span>
                 {removing === f.id ? (
                   <span className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -162,6 +185,15 @@ function ContractFiles({
                 <a href={f.url} download={f.name} className="c-btn" aria-label={`Tải về ${f.name}`}>
                   Tải về
                 </a>
+              ) : live && f.path ? (
+                <button
+                  type="button"
+                  className="c-btn"
+                  aria-label={`Tải về ${f.name}`}
+                  onClick={() => void live.open(creatorId, f.id)}
+                >
+                  Tải về
+                </button>
               ) : null}
               {manage && removing !== f.id ? (
                 <button
@@ -196,16 +228,19 @@ function ContractFiles({
               ))}
             </select>
           </Field>
-          <label className="c-btn is-blue inline-flex cursor-pointer items-center gap-1">
-            <Upload size={15} aria-hidden /> Tải tệp hợp đồng
+          <label
+            className={`c-btn is-blue inline-flex cursor-pointer items-center gap-1 ${uploading ? "pointer-events-none opacity-60" : ""}`}
+          >
+            <Upload size={15} aria-hidden /> {uploading ? "Đang tải lên…" : "Tải tệp hợp đồng"}
             <input
               type="file"
               className="sr-only"
               accept={ACCEPT}
               multiple
               aria-label="Chọn tệp hợp đồng"
+              disabled={uploading}
               onChange={(e) => {
-                upload(e.target.files);
+                void upload(e.target.files);
                 e.target.value = "";
               }}
             />
@@ -213,22 +248,24 @@ function ContractFiles({
         </div>
       ) : null}
       <p className="c-lbl mb-0 mt-2">
-        PDF, ảnh JPG, PNG hoặc Word, tối đa 10MB mỗi tệp. Bản demo chỉ giữ tệp trong phiên này; bản thật lưu ở
-        kho tệp riêng tư, link xem hết hạn sau vài phút, mỗi lần tải lên, gỡ đều ghi nhật ký.
+        PDF, ảnh JPG, PNG hoặc Word, tối đa 10MB mỗi tệp.{" "}
+        {live
+          ? "Tệp lưu ở kho riêng tư, link xem hết hạn sau 5 phút; mỗi lần tải lên, mở, gỡ đều ghi nhật ký."
+          : "Bản demo chỉ giữ tệp trong phiên này; bản thật lưu ở kho tệp riêng tư, link xem hết hạn sau vài phút."}
       </p>
     </div>
   );
 }
 
 function ContractForm({ c, onDone }: { c: Creator; onDone: () => void }) {
-  const { act } = useKoc();
+  const { act, today } = useKoc();
   const k = c.contract;
-  const end = new Date(`${KOC_TODAY}T00:00:00Z`);
+  const end = new Date(`${today}T00:00:00Z`);
   end.setUTCMonth(end.getUTCMonth() + 6);
   const [f, setF] = useState({
-    code: k?.code ?? `HĐ-${c.kind.toUpperCase()}-${KOC_TODAY.slice(2, 4)}${KOC_TODAY.slice(5, 7)}-`,
+    code: k?.code ?? `HĐ-${c.kind.toUpperCase()}-${today.slice(2, 4)}${today.slice(5, 7)}-`,
     status: (k?.status ?? "draft") as Contract["status"],
-    startsOn: k?.startsOn ?? KOC_TODAY,
+    startsOn: k?.startsOn ?? today,
     endsOn: k?.endsOn ?? end.toISOString().slice(0, 10),
     commissionRate: String(k?.commissionRate ?? 3),
     usageRightsMonths: String(k?.usageRightsMonths ?? 6),

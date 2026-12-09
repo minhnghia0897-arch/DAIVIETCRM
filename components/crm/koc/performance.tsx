@@ -4,9 +4,7 @@ import { BarChart3 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { CHANNEL_STATS } from "@/lib/demo/crm-data";
 import { formatMoneyShort } from "@/lib/format";
-import { KOC_TODAY } from "@/lib/koc/data";
 import { KIND_LABEL, creatorStats, formatFollowers, formatRoas } from "@/lib/koc/logic";
 
 import { PageHead } from "../parts";
@@ -24,11 +22,11 @@ const PERIODS = [
 const money = (v: number | null) => (v === null ? "Chưa có" : formatMoneyShort(v));
 
 export function KocPerformance() {
-  const { data } = useKoc();
+  const { data, today, compare } = useKoc();
   const [period, setPeriod] = useState<(typeof PERIODS)[number]["key"]>("90");
   const days = PERIODS.find((p) => p.key === period)!.days;
   const since = days
-    ? new Date(Date.parse(`${KOC_TODAY}T00:00:00+07:00`) - days * 86_400_000).toISOString().slice(0, 10)
+    ? new Date(Date.parse(`${today}T00:00:00+07:00`) - days * 86_400_000).toISOString().slice(0, 10)
     : undefined;
   const rows = data.creators
     .map((c) => ({ c, s: creatorStats(data, c.id, since) }))
@@ -142,31 +140,33 @@ export function KocPerformance() {
         </p>
       </section>
 
-      <section className="c-card" aria-label="So với kênh khác">
-        <div className="c-ch">
-          <h2>So với kênh khác, quý này</h2>
-        </div>
-        <div className="c-tw">
-          <table className="c-table">
-            <thead>
-              <tr>
-                <th>Kênh</th>
-                <th className="text-right">Chi phí mỗi đơn</th>
-                <th className="text-right">Hoàn vốn</th>
-              </tr>
-            </thead>
-            <tbody>
-              {CHANNEL_STATS.filter(([, , cost]) => cost > 0).map(([name, , cost, orders, rev]) => (
-                <tr key={name}>
-                  <td>{name}</td>
-                  <td className="text-right tabular">{formatMoneyShort((cost * 1_000_000) / orders)}</td>
-                  <td className="text-right tabular">{formatRoas(rev / cost)}</td>
+      {compare ? (
+        <section className="c-card" aria-label="So với kênh khác">
+          <div className="c-ch">
+            <h2>So với kênh khác, quý này</h2>
+          </div>
+          <div className="c-tw">
+            <table className="c-table">
+              <thead>
+                <tr>
+                  <th>Kênh</th>
+                  <th className="text-right">Chi phí mỗi đơn</th>
+                  <th className="text-right">Hoàn vốn</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+              </thead>
+              <tbody>
+                {compare.map((r) => (
+                  <tr key={r.name}>
+                    <td>{r.name}</td>
+                    <td className="text-right tabular">{formatMoneyShort(r.costPerOrder)}</td>
+                    <td className="text-right tabular">{formatRoas(r.roas)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

@@ -13,7 +13,7 @@ import type {
 } from "./types";
 
 // Thao tác trên dữ liệu KOL, KOC: kiểm quyền và điều kiện (kocDenied) rồi mới đổi dữ liệu (kocReducer). Hàm thuần,
-// thời điểm truyền từ ngoài. Khi có bảng thật, kocDenied chuyển thành RLS và hàm database, giao diện giữ nguyên.
+// thời điểm truyền từ ngoài. Bản thật chạy kocDenied ở server trước khi ghi nhật ký koc_events (app/(app)/kol/actions.ts).
 
 /**
  * Khu KOL, KOC nằm trong menu Marketing (10/10/2026): xem theo `marketing.view`, quản lý theo `marketing.manage`;
@@ -42,6 +42,8 @@ export type BookingDraft = Pick<
 export type KocAction =
   | ({ type: "addCreator"; creator: CreatorDraft } & Meta)
   | ({ type: "setStatus"; id: string; status: PartnerStatus } & Meta)
+  | ({ type: "setOwner"; id: string; ownerId: string } & Meta)
+  | ({ type: "removeCreator"; id: string } & Meta)
   | ({ type: "addNote"; id: string; text: string } & Meta)
   | ({ type: "rate"; id: string; rating: Omit<Rating, "by" | "at"> } & Meta)
   | ({ type: "addBooking"; booking: BookingDraft } & Meta)
@@ -70,6 +72,27 @@ export const CONTRACT_FILE_MAX = 10 * 1024 * 1024;
 
 const READ_ONLY = "Đang xem như người dùng khác, chỉ đọc.";
 
+/**
+ * Mã cho người mới thêm: kc-<số>. Lấy số lớn nhất đã dùng (kể cả khi đã xóa hồ sơ thêm nhầm) để không trùng mã cũ;
+ * bản demo có 8 người mẫu nên người thêm đầu tiên là kc-9 (app/(app)/kol/[id]/page.demo.tsx).
+ */
+export function nextCreatorId(data: KocData): string {
+  const used = data.creators.map((c) => Number(/^kc-(\d+)$/.exec(c.id)?.[1] ?? 0));
+  const removed = data.activity.map((a) => Number(/^kc-(\d+)$/.exec(a.creatorId)?.[1] ?? 0));
+  return `kc-${Math.max(data.creators.length, ...used, ...removed) + 1}`;
+}
+
+/** Hồ sơ thêm nhầm chỉ xóa được khi chưa có booking, hàng mẫu, tiền trả hay lead nào gắn với người đó. */
+export function removeBlocker(data: KocData, id: string): string | null {
+  if (data.bookings.some((b) => b.creatorId === id))
+    return "Đã có booking, đổi trạng thái Ngừng hợp tác thay vì xóa.";
+  if (data.samples.some((s) => s.creatorId === id)) return "Đã gửi hàng mẫu, không xóa được hồ sơ.";
+  if (data.payouts.some((p) => p.creatorId === id)) return "Đã ghi tiền trả, không xóa được hồ sơ.";
+  if (data.leads.some((l) => l.creatorId === id))
+    return "Đã có lead có mã của người này, không xóa được hồ sơ.";
+  return null;
+}
+
 /** Lý do không được làm; null khi được. */
 export function kocDenied(data: KocData, a: KocAction, who: KocWho): string | null {
   if (who.readOnly) return READ_ONLY;
@@ -91,6 +114,14 @@ export function kocDenied(data: KocData, a: KocAction, who: KocWho): string | nu
     case "addNote":
     case "rate":
       return creator(a.id) ? null : "Không tìm thấy KOL, KOC này.";
+    case "setOwner": {
+      const c = creator(a.id);
+      if (!c) return "Không tìm thấy KOL, KOC này.";
+      if (!a.ownerId) return "Chọn người phụ trách.";
+      return c.ownerId === a.ownerId ? "Người này đang phụ trách rồi." : null;
+    }
+    case "removeCreator":
+      return creator(a.id) ? removeBlocker(data, a.id) : "Không tìm thấy KOL, KOC này.";
     case "addBooking": {
       const c = creator(a.booking.creatorId);
       if (!c) return "Chọn KOL, KOC cho booking.";
@@ -166,6 +197,9 @@ function log(data: KocData, creatorId: string, a: Meta, text: string): KocData {
   return { ...data, activity: [{ creatorId, at: a.at, actor: a.actor, text }, ...data.activity] };
 }
 
+/** Ngày theo giờ VN của một thời điểm UTC (dd của lịch VN, không phụ thuộc múi giờ máy). */
+const vnDay = (at: string) => new Date(Date.parse(at) + 7 * 3_600_000).toISOString().slice(0, 10);
+
 const nextId = (prefix: string, xs: { id: string }[]) =>
   `${prefix}-${String(xs.length + 1).padStart(2, "0")}`;
 
@@ -193,7 +227,7 @@ export function kocReducer(data: KocData, a: KocAction): KocData {
       const file: ContractFile = {
         ...a.file,
         id: `cf-${String(all.length + 1).padStart(2, "0")}-${a.at.slice(11, 19).replace(/:/g, "")}`,
-        uploadedAt: a.at.slice(0, 10),
+        uploadedAt: vnDay(a.at),
         uploadedBy: a.actor,
       };
       return log(
@@ -215,13 +249,13 @@ export function kocReducer(data: KocData, a: KocAction): KocData {
       );
     }
     case "addCreator": {
-      const id = `kc-${data.creators.length + 1}`;
+      const id = nextCreatorId(data);
       const c: Creator = {
         ...a.creator,
         id,
         trackingCode: a.creator.trackingCode.trim().toUpperCase(),
         rating: null,
-        createdAt: a.at.slice(0, 10),
+        createdAt: vnDay(a.at),
       };
       return log({ ...data, creators: [c, ...data.creators] }, id, a, "Thêm vào danh sách KOL, KOC");
     }
@@ -232,10 +266,26 @@ export function kocReducer(data: KocData, a: KocAction): KocData {
       };
       return log(next, a.id, a, `Đổi trạng thái: ${STATUS_LABEL[a.status]}`);
     }
+    case "setOwner": {
+      const next = {
+        ...data,
+        creators: data.creators.map((c) => (c.id === a.id ? { ...c, ownerId: a.ownerId } : c)),
+      };
+      return log(next, a.id, a, "Đổi người phụ trách");
+    }
+    case "removeCreator": {
+      const name = data.creators.find((c) => c.id === a.id)?.name ?? "";
+      return log(
+        { ...data, creators: data.creators.filter((c) => c.id !== a.id) },
+        a.id,
+        a,
+        `Xóa hồ sơ thêm nhầm ${name}`.trim(),
+      );
+    }
     case "addNote":
       return log(data, a.id, a, `Ghi chú: ${a.text.trim()}`);
     case "rate": {
-      const rating: Rating = { ...a.rating, by: a.actor, at: a.at.slice(0, 10) };
+      const rating: Rating = { ...a.rating, by: a.actor, at: vnDay(a.at) };
       const next = { ...data, creators: data.creators.map((c) => (c.id === a.id ? { ...c, rating } : c)) };
       return log(
         next,
@@ -304,7 +354,7 @@ export function kocReducer(data: KocData, a: KocAction): KocData {
         bookingId: b.id,
         product: a.product.trim(),
         serial: a.serial?.trim() || null,
-        sentAt: a.at.slice(0, 10),
+        sentAt: vnDay(a.at),
         status: "with_creator",
       };
       return log({ ...data, samples: [s, ...data.samples] }, b.creatorId, a, `Gửi hàng mẫu ${s.product}`);
@@ -323,7 +373,7 @@ export function kocReducer(data: KocData, a: KocAction): KocData {
         ...a.payout,
         id: nextId("po", data.payouts),
         reference: a.payout.reference.trim(),
-        paidAt: a.at.slice(0, 10),
+        paidAt: vnDay(a.at),
         recordedBy: a.actor,
       };
       return log(

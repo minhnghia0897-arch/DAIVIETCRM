@@ -1,6 +1,7 @@
 // Quản lý KOL, KOC (người có ảnh hưởng, người dùng thật làm nội dung) cho showroom: hồ sơ, kênh, bảng giá, hợp
 // đồng, booking, hàng mẫu, bài đã đăng, lead và đơn quy về từng người, chi phí và hoa hồng. Tiền lưu đơn vị đồng.
-// Bản demo chạy bằng dữ liệu mô phỏng (lib/koc/data.ts); bảng database chờ duyệt (docs/open-questions.md).
+// Bản demo chạy bằng dữ liệu mô phỏng (lib/koc/data.ts); bản thật lưu từng thao tác trong koc_events (migration
+// 20261209000100_koc_live.sql) rồi dựng lại bằng cùng hàm thuần (lib/koc/replay.ts).
 
 export type CreatorKind = "kol" | "koc" | "affiliate";
 export type Platform = "tiktok" | "facebook" | "youtube" | "instagram";
@@ -52,6 +53,8 @@ export interface ContractFile {
   uploadedBy: string;
   /** Link mở tệp trong phiên (bản demo: link tạm của trình duyệt); null khi chỉ có tên tệp mẫu. */
   url: string | null;
+  /** Bản thật: đường dẫn trong bucket riêng tư koc-contracts, mở bằng link ký ngắn hạn do server cấp. */
+  path?: string | null;
 }
 
 export interface Rating {

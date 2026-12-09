@@ -179,3 +179,16 @@ Cập nhật 04/10/2026. Câu hỏi về thông tin cần anh cung cấp nằm �
 
     Còn mở:
     - (a) Có cần ghi nhật ký mỗi lần telesale mở hồ sơ có số đầy đủ (để báo cáo xem số bất thường) không. Hiện chỉ ghi khi bấm Gọi.
+
+55. **KOL, KOC chạy dữ liệu thật (09/12/2026, anh yêu cầu: xóa dữ liệu ảo, thêm mới từ đầu, người phụ trách là người trong showroom):** migration `20261209000100_koc_live.sql`, khu `/kol` (Danh sách, hồ sơ, Booking, Lịch đăng, Hiệu quả).
+    - Bản thật không còn KOL, KOC mô phỏng: khu bắt đầu trống, thêm mới lưu vào database, tải lại vẫn còn. Bản demo (GitHub Pages) giữ dữ liệu mẫu để xem thử.
+    - Người phụ trách chọn trong nhân sự đang làm của showroom (bảng `profiles`); database từ chối người ngoài showroom hoặc đã khóa. Trên hồ sơ có ô **Đổi người phụ trách**; người đã nghỉ hiện "(đã nghỉ)" cho tới khi đổi sang người khác.
+    - **Xóa hồ sơ** cho người thêm nhầm, chỉ khi chưa có booking, hàng mẫu, tiền trả, lead có mã; đã hợp tác thì đổi trạng thái Ngừng hợp tác.
+    - Cách lưu: mỗi thao tác (thêm người, đổi phụ trách, booking, hàng mẫu, bài đăng, hợp đồng, tiền trả, đánh giá) là một dòng chỉ thêm trong `koc_events`; màn hình dựng lại bằng chính hàm đã kiểm thử của bản demo (`lib/koc/replay.ts`). Luật nghiệp vụ kiểm ở server trước khi ghi (`app/(app)/kol/actions.ts`); database kiểm lại quyền `marketing.manage`, ghi tiền trả cần `payment.confirm`, người phụ trách, thứ tự thao tác; mỗi thao tác ghi nhật ký kiểm toán. Bảng không mở cho trình duyệt vì có số điện thoại của KOL, KOC; số đầy đủ chỉ gửi xuống người có `contact.phone_reveal`.
+    - Tệp hợp đồng lưu ở bucket riêng tư `koc-contracts` (tối đa 10MB, PDF, JPG, PNG, Word), trình duyệt tải thẳng lên bằng link ký do server cấp; mở bằng link hết hạn sau 5 phút, mỗi lần mở ghi nhật ký.
+    - Sản phẩm khi đặt booking lấy từ danh mục sản phẩm đang bán của showroom. Màn Hiệu quả bỏ bảng "So với kênh khác" (số mô phỏng) ở bản thật.
+
+    Còn mở:
+    - (a) Lead, đơn quy về KOL, KOC: chưa nối. Cần thêm nguồn `koc` khi tạo lead (telesale chọn mã giới thiệu khách nhắc, form landing có ô mã) rồi tính lead, đơn, doanh thu, hoa hồng từ lead thật. Hiện cột Lead, Đơn, Doanh thu trên khu KOL, KOC luôn là 0.
+    - (b) Khi cần báo cáo SQL hoặc MCP đọc trực tiếp, dựng bảng `creators`, `creator_bookings`… (phương án ở mục 35) bằng cách chạy lại nhật ký `koc_events`.
+    - (c) Sửa thông tin hồ sơ (tên, kênh, số điện thoại, bảng giá) sau khi thêm: hiện chỉ đổi trạng thái, người phụ trách, hợp đồng, đánh giá; thêm nhầm thì xóa và thêm lại.

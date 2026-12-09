@@ -5,6 +5,18 @@ import type { AttributedLead, KocData } from "./types";
 
 export const KOC_TODAY = "2026-10-04";
 
+/** Sản phẩm chọn khi đặt booking ở bản demo (bản thật đọc danh mục sản phẩm của showroom). */
+export const KOC_DEMO_PRODUCTS = [
+  "Ghế massage DV-X9",
+  "Ghế massage DV-S7",
+  "Ghế massage DV-M5",
+  "Máy lọc nước ion kiềm DV-I3",
+  "Máy lọc nước RO DV-R10",
+  "Máy massage chân DV-F2",
+  "Bộ lõi lọc thay thế",
+  "Gối massage cổ",
+];
+
 const OWNER = "11111111-1111-4111-8111-000000000001";
 const ADMIN = "11111111-1111-4111-8111-000000000002";
 
