@@ -227,7 +227,11 @@ test("sửa thông tin, link kênh bấm mở tab mới, ghi đơn nhập tay", 
   await sec.getByRole("button", { name: "Ghi đơn nhập tay" }).click();
   const order = sec.getByRole("form", { name: "Ghi đơn nhập tay" });
   await order.getByLabel("Khách (tên gọi, không ghi số)").fill("Anh Tùng 0901234567");
-  await order.getByLabel("Giá trị đơn (đồng)").fill("35590000");
+  await order.getByLabel("Giá bán (đồng, đã gồm VAT)").fill("35590000");
+  // Chưa có hợp đồng nên hoa hồng để trống, người ghi tự nhập.
+  await expect(order.getByLabel("Hoa hồng (%)")).toHaveValue("");
+  await order.getByLabel("Hoa hồng (%)").fill("10");
+  await expect(order).toContainText("10% × 32.953.704đ = 3.295.370đ");
   await order.getByRole("button", { name: "Lưu đơn" }).click();
   await expect(toast(page)).toContainText("Không ghi số điện thoại");
   await order.getByLabel("Khách (tên gọi, không ghi số)").fill("Anh Tùng, Thủ Đức");
@@ -235,8 +239,9 @@ test("sửa thông tin, link kênh bấm mở tab mới, ghi đơn nhập tay", 
   await expect(toast(page)).toContainText("Đã ghi đơn");
   await expect(sec).toContainText("Anh Tùng, Thủ Đức");
   await expect(sec).toContainText("35.590.000");
+  await expect(sec).toContainText("KOL nhận 10%: 3.295.370đ");
   await expect(page.getByRole("region", { name: "Dòng hoạt động" })).toContainText(
-    "Ghi đơn nhập tay: Anh Tùng, Thủ Đức, Chốt đơn, 35.590.000đ",
+    "Ghi đơn nhập tay: Anh Tùng, Thủ Đức, Chốt đơn, 35.590.000đ, hoa hồng 10% trên giá trước VAT 8%",
   );
 });
 

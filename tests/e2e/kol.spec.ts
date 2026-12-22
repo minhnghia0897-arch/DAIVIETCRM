@@ -128,7 +128,9 @@ test("sửa thông tin: thêm kênh có link, ghi chú có link mở tab mới, 
   );
 });
 
-test("ghi đơn nhập tay: cọc rồi chốt tính vào đơn hoàn tất, xóa đơn ghi nhầm", async ({ page }) => {
+test("ghi đơn nhập tay: tiền KOL nhận = hoa hồng × giá trước VAT, cọc rồi chốt, xóa đơn", async ({
+  page,
+}) => {
   await loginMarketing(page);
   await page.goto("/kol");
   await page.getByRole("link", { name: NAME }).click();
@@ -138,21 +140,32 @@ test("ghi đơn nhập tay: cọc rồi chốt tính vào đơn hoàn tất, xó
   await form.getByLabel("Khách (tên gọi, không ghi số)").fill("Chị Lan, Quận 7");
   await form.getByLabel("Mã đơn (nếu có)").fill(`Q4-2612-${SUFFIX}`);
   await form.getByLabel("Giai đoạn").selectOption({ label: "Đã đặt cọc" });
-  await form.getByLabel("Giá trị đơn (đồng)").fill("35590000");
-  await expect(form.getByLabel("Giá trị đơn (đồng)")).toHaveValue("35.590.000");
+  await form.getByLabel("Giá bán (đồng, đã gồm VAT)").fill("35590000");
+  await expect(form.getByLabel("Giá bán (đồng, đã gồm VAT)")).toHaveValue("35.590.000");
+  // VAT mặc định 8%, hoa hồng gợi ý theo hợp đồng 5%; sửa tay thành 10%.
+  await expect(form.getByLabel("VAT (%)")).toHaveValue("8");
+  await expect(form.getByLabel("Hoa hồng (%)")).toHaveValue("5");
+  await form.getByLabel("Hoa hồng (%)").fill("10");
+  await expect(form).toContainText("35.590.000đ ÷ 1,08 = 32.953.704đ");
+  await expect(form).toContainText("10% × 32.953.704đ = 3.295.370đ");
   await form.getByRole("button", { name: "Lưu đơn" }).click();
   await expect(page.getByRole("status")).toContainText("Đã ghi đơn");
 
   await page.reload();
   await expect(sec).toContainText("Nhập tay");
   await expect(sec).toContainText("Đã đặt cọc");
+  await expect(sec).toContainText("KOL nhận 10% khi chốt");
   await sec.getByRole("button", { name: "Sửa đơn Chị Lan, Quận 7" }).click();
-  await sec.getByLabel("Giai đoạn").selectOption({ label: "Chốt đơn" });
-  await sec.getByRole("button", { name: "Lưu", exact: true }).click();
+  const edit = sec.getByRole("form", { name: "Sửa đơn Chị Lan, Quận 7" });
+  await edit.getByLabel("Giai đoạn").selectOption({ label: "Chốt đơn" });
+  await edit.getByRole("button", { name: "Lưu", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Đã sửa đơn nhập tay");
   await page.reload();
   await expect(sec).toContainText("Chốt đơn");
-  await expect(sec).toContainText("35.590.000");
+  await expect(sec).toContainText("KOL nhận 10%: 3.295.370đ");
+  const months = sec.getByRole("group", { name: "Tiền KOL nhận theo tháng ghi nhận" });
+  await expect(months).toContainText("32.953.704đ");
+  await expect(months).toContainText("3.295.370đ");
   await expect(page.getByText("Đơn hoàn tất", { exact: true }).locator("..")).toContainText("1");
 
   await sec.getByRole("button", { name: "Xóa đơn Chị Lan, Quận 7" }).click();

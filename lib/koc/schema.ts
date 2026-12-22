@@ -69,6 +69,8 @@ const creatorEdit = creator
   .extend({ phoneFull: text(40).optional() });
 
 const leadStage = z.enum(["new", "contacted", "quoted", "deposit", "won", "lost"]);
+const vatRate = z.number().min(0, "VAT từ 0 đến 20%.").max(20, "VAT từ 0 đến 20%.");
+const leadRate = z.number().min(0, "Hoa hồng từ 0 đến 30%.").max(30, "Hoa hồng từ 0 đến 30%.");
 
 export const kocActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("addCreator"), id: id.optional(), creator }),
@@ -89,9 +91,18 @@ export const kocActionSchema = z.discriminatedUnion("type", [
       stage: leadStage,
       orderValue: money,
       note: text(300),
+      vatRate,
+      commissionRate: leadRate,
     }),
   }),
-  z.object({ type: z.literal("updateLead"), id, stage: leadStage, orderValue: money }),
+  z.object({
+    type: z.literal("updateLead"),
+    id,
+    stage: leadStage,
+    orderValue: money,
+    vatRate,
+    commissionRate: leadRate,
+  }),
   z.object({ type: z.literal("removeLead"), id }),
   z.object({ type: z.literal("addNote"), id, text: text(1000).trim().min(1, "Ghi chú trống.") }),
   z.object({

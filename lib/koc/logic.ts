@@ -206,11 +206,51 @@ export interface CreatorStats {
   roas: number | null;
 }
 
-/** Tỷ lệ hoa hồng áp cho một lead: theo booking mang lead về, không có thì theo hợp đồng. */
-function rateFor(data: KocData, l: AttributedLead): number {
-  const b = l.bookingId ? data.bookings.find((x) => x.id === l.bookingId) : null;
+/** Hoa hồng mặc định của một đơn: theo booking mang đơn về, không có thì theo hợp đồng. */
+export function defaultRate(data: KocData, creatorId: string, bookingId: string | null): number {
+  const b = bookingId ? data.bookings.find((x) => x.id === bookingId) : null;
   if (b) return b.commissionRate;
-  return data.creators.find((c) => c.id === l.creatorId)?.contract?.commissionRate ?? 0;
+  return data.creators.find((c) => c.id === creatorId)?.contract?.commissionRate ?? 0;
+}
+
+/** Hoa hồng (%) áp cho một lead: nhập tay trên đơn, không có thì theo booking, rồi theo hợp đồng. */
+export function leadRate(data: KocData, l: AttributedLead): number {
+  return l.commissionRate ?? defaultRate(data, l.creatorId, l.bookingId);
+}
+
+/** Giá trước VAT: giá bán (đã gồm VAT) chia (1 + VAT), làm tròn đồng. Không ghi VAT thì giá đã là giá trước VAT. */
+export function leadNet(l: Pick<AttributedLead, "orderValue" | "vatRate">): number {
+  return l.vatRate ? Math.round(l.orderValue / (1 + l.vatRate / 100)) : l.orderValue;
+}
+
+/** Tiền KOL nhận cho một đơn = hoa hồng (%) × giá trước VAT, làm tròn đồng. Chỉ tính khi đơn đã chốt. */
+export function leadCommission(data: KocData, l: AttributedLead): number {
+  return Math.round((leadNet(l) * leadRate(data, l)) / 100);
+}
+
+export interface MonthCommission {
+  /** yyyy-mm theo ngày ghi nhận đơn. */
+  month: string;
+  orders: number;
+  revenue: number;
+  net: number;
+  commission: number;
+}
+
+/** Đơn đã chốt của một người gom theo tháng ghi nhận, tháng mới trước: giá bán, giá trước VAT, tiền KOL nhận. */
+export function commissionByMonth(data: KocData, creatorId: string): MonthCommission[] {
+  const m = new Map<string, MonthCommission>();
+  for (const l of data.leads) {
+    if (l.creatorId !== creatorId || !WON.includes(l.stage)) continue;
+    const month = l.createdAt.slice(0, 7);
+    const row = m.get(month) ?? { month, orders: 0, revenue: 0, net: 0, commission: 0 };
+    row.orders += 1;
+    row.revenue += l.orderValue;
+    row.net += leadNet(l);
+    row.commission += leadCommission(data, l);
+    m.set(month, row);
+  }
+  return [...m.values()].sort((a, b) => b.month.localeCompare(a.month));
 }
 
 /** Chỉ số của một người, hoặc của cả danh sách khi `creatorId` là null. `since` lọc theo ngày (ISO). */
@@ -222,7 +262,7 @@ export function creatorStats(data: KocData, creatorId: string | null, since?: st
   const leads = mine(data.leads).filter((l) => !since || l.createdAt >= since);
   const won = leads.filter((l) => WON.includes(l.stage));
   const revenue = won.reduce((s, l) => s + l.orderValue, 0);
-  const commission = Math.round(won.reduce((s, l) => s + (l.orderValue * rateFor(data, l)) / 100, 0));
+  const commission = won.reduce((s, l) => s + leadCommission(data, l), 0);
   const fees = bookings.reduce((s, b) => s + bookingCost(b), 0);
   const cost = fees + commission;
   const paid = mine(data.payouts)

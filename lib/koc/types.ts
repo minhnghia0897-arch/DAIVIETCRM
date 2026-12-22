@@ -163,6 +163,11 @@ export interface AttributedLead {
   orderCode?: string;
   note?: string;
   recordedBy?: string;
+  /** Đơn ghi tay: VAT (%) đã gồm trong giá trị đơn; hoa hồng tính trên giá trước VAT. Không có thì coi giá đã là giá
+   * trước VAT. */
+  vatRate?: number;
+  /** Đơn ghi tay: hoa hồng (%) nhập tay cho đơn này; không có thì theo booking, rồi theo hợp đồng. */
+  commissionRate?: number;
 }
 
 export interface Payout {

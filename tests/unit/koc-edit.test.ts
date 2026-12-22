@@ -9,7 +9,7 @@ import {
   type KocAction,
   type KocWho,
 } from "@/lib/koc/actions";
-import { channelUrl, creatorStats } from "@/lib/koc/logic";
+import { channelUrl, commissionByMonth, creatorStats, leadCommission, leadNet } from "@/lib/koc/logic";
 import { emptyKoc, eventPayload, replayKoc, type KocEventRow } from "@/lib/koc/replay";
 import { kocActionSchema } from "@/lib/koc/schema";
 import type { Creator, KocData } from "@/lib/koc/types";
@@ -188,10 +188,26 @@ describe("đơn nhập tay", () => {
     stage: "won" as const,
     orderValue: 35_590_000,
     note: "",
+    vatRate: 8,
+    commissionRate: 10,
     ...patch,
   });
 
-  it("ghi đơn chốt thì tính lead, đơn, doanh thu, hoa hồng theo hợp đồng", () => {
+  it("tiền KOL nhận = hoa hồng nhập tay × giá bán chia (1 + VAT)", () => {
+    // 35.590.000 ÷ 1,08 = 32.953.704 (làm tròn đồng); 10% = 3.295.370.
+    expect(leadNet({ orderValue: 35_590_000, vatRate: 8 })).toBe(32_953_704);
+    const d = run(base(), { type: "addLead", id: "ld-1", lead: lead(), ...meta });
+    expect(leadCommission(d, d.leads[0]!)).toBe(3_295_370);
+    expect(creatorStats(d, "kc-a")).toMatchObject({ orders: 1, revenue: 35_590_000, commission: 3_295_370 });
+    expect(d.activity[0]!.text).toBe(
+      "Ghi đơn nhập tay: Chị Lan, Quận 7 (Q4-2612-0001), Chốt đơn, 35.590.000đ, hoa hồng 10% trên giá trước VAT 8%",
+    );
+    // VAT 0% thì giá bán là giá tính hoa hồng.
+    const d0 = run(base(), { type: "addLead", id: "ld-2", lead: lead({ vatRate: 0 }), ...meta });
+    expect(creatorStats(d0, "kc-a").commission).toBe(3_559_000);
+  });
+
+  it("đơn không có hoa hồng riêng (dữ liệu cũ) thì theo booking, rồi theo hợp đồng", () => {
     let d = base();
     d = run(d, {
       type: "setContract",
@@ -208,13 +224,35 @@ describe("đơn nhập tay", () => {
       ...meta,
     });
     d = run(d, { type: "addLead", id: "ld-1", lead: lead(), ...meta });
-    const l = d.leads[0]!;
-    expect(l).toMatchObject({ manual: true, orderCode: "Q4-2612-0001", recordedBy: LAN });
-    const s = creatorStats(d, "kc-a");
+    expect(d.leads[0]).toMatchObject({ manual: true, orderCode: "Q4-2612-0001", recordedBy: LAN });
+    const legacy = {
+      ...d,
+      leads: d.leads.map((l) => ({ ...l, commissionRate: undefined, vatRate: undefined })),
+    };
+    const s = creatorStats(legacy, "kc-a");
     expect(s).toMatchObject({ leads: 1, deposits: 1, orders: 1, revenue: 35_590_000, commission: 1_779_500 });
-    expect(d.activity[0]!.text).toBe(
-      "Ghi đơn nhập tay: Chị Lan, Quận 7 (Q4-2612-0001), Chốt đơn, 35.590.000đ",
-    );
+  });
+
+  it("gom tiền KOL nhận theo tháng ghi nhận, chỉ đơn đã chốt", () => {
+    let d = base();
+    d = run(d, { type: "addLead", id: "ld-1", lead: lead({ createdAt: "2026-11-30" }), ...meta });
+    d = run(d, {
+      type: "addLead",
+      id: "ld-2",
+      lead: lead({ orderCode: "", createdAt: "2026-12-01" }),
+      ...meta,
+    });
+    d = run(d, {
+      type: "addLead",
+      id: "ld-3",
+      lead: lead({ orderCode: "", createdAt: "2026-12-05", orderValue: 10_800_000, commissionRate: 5 }),
+      ...meta,
+    });
+    d = run(d, { type: "addLead", id: "ld-4", lead: lead({ orderCode: "", stage: "deposit" }), ...meta });
+    expect(commissionByMonth(d, "kc-a")).toEqual([
+      { month: "2026-12", orders: 2, revenue: 46_390_000, net: 42_953_704, commission: 3_795_370 },
+      { month: "2026-11", orders: 1, revenue: 35_590_000, net: 32_953_704, commission: 3_295_370 },
+    ]);
   });
 
   it("không ghi số điện thoại khách, không ghi trùng mã đơn, không ngày tương lai", () => {
@@ -227,6 +265,9 @@ describe("đơn nhập tay", () => {
     expect(deny(lead({ orderCode: "", createdAt: "2026-12-23" }))).toBe("Ngày đơn không được sau hôm nay.");
     expect(deny(lead({ orderCode: "", stage: "deposit", orderValue: 0 }))).toMatch(/cần ghi giá trị đơn/);
     expect(deny(lead({ orderCode: "" }), "ld-1")).toMatch(/đã ghi rồi/);
+    expect(deny(lead({ orderCode: "", vatRate: 25 }))).toBe("VAT từ 0 đến 20%.");
+    expect(deny(lead({ orderCode: "", commissionRate: 31 }))).toBe("Hoa hồng từ 0 đến 30%.");
+    expect(deny(lead({ orderCode: "", commissionRate: NaN }))).toBe("Hoa hồng từ 0 đến 30%.");
     // Mã đơn có gạch nối không bị coi là số điện thoại.
     expect(deny(lead({ orderCode: "Q4-2612-0002" }))).toBeNull();
   });
@@ -234,9 +275,18 @@ describe("đơn nhập tay", () => {
   it("cọc rồi chốt: sửa giai đoạn, giá trị; xóa đơn ghi nhầm", () => {
     let d = run(base(), { type: "addLead", id: "ld-1", lead: lead({ stage: "deposit" }), ...meta });
     expect(creatorStats(d, "kc-a")).toMatchObject({ deposits: 1, orders: 0, revenue: 0 });
-    d = run(d, { type: "updateLead", id: "ld-1", stage: "won", orderValue: 36_000_000, ...meta });
-    expect(creatorStats(d, "kc-a")).toMatchObject({ orders: 1, revenue: 36_000_000 });
-    expect(d.activity[0]!.text).toMatch(/^Sửa đơn nhập tay: .*Chốt đơn, 36\.000\.000đ$/);
+    d = run(d, {
+      type: "updateLead",
+      id: "ld-1",
+      stage: "won",
+      orderValue: 36_000_000,
+      vatRate: 8,
+      commissionRate: 12,
+      ...meta,
+    });
+    // 36.000.000 ÷ 1,08 = 33.333.333; 12% = 4.000.000.
+    expect(creatorStats(d, "kc-a")).toMatchObject({ orders: 1, revenue: 36_000_000, commission: 4_000_000 });
+    expect(d.activity[0]!.text).toMatch(/^Sửa đơn nhập tay: .*Chốt đơn, 36\.000\.000đ, hoa hồng 12%/);
     d = run(d, { type: "removeLead", id: "ld-1", ...meta });
     expect(d.leads).toHaveLength(0);
     expect(d.activity[0]!.text).toBe("Xóa đơn nhập tay: Chị Lan, Quận 7 (Q4-2612-0001)");

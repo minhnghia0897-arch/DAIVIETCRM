@@ -57,11 +57,16 @@ export type CreatorEdit = Pick<
   | "note"
 > & { phoneFull?: string; phoneMasked?: string };
 
-/** Lead, đơn nhân viên ghi tay về một KOL, KOC; giai đoạn và giá trị sửa được về sau (cọc rồi chốt). */
+/**
+ * Lead, đơn nhân viên ghi tay về một KOL, KOC; giai đoạn, giá trị, VAT, hoa hồng sửa được về sau (cọc rồi chốt).
+ * Tiền KOL nhận = hoa hồng (%) × giá trước VAT (giá bán chia 1 + VAT), cả hai % nhập tay trên đơn.
+ */
 export type ManualLeadDraft = Pick<
   AttributedLead,
   "creatorId" | "bookingId" | "name" | "market" | "createdAt" | "stage" | "orderValue"
-> & { orderCode: string; note: string };
+> & { orderCode: string; note: string; vatRate: number; commissionRate: number };
+/** Phần sửa được của một đơn ghi tay. */
+export type ManualLeadTerms = Pick<ManualLeadDraft, "stage" | "orderValue" | "vatRate" | "commissionRate">;
 
 export type BookingDraft = Pick<
   Booking,
@@ -78,7 +83,7 @@ export type KocAction =
   | ({ type: "editCreator"; id: string; creator: CreatorEdit } & Meta)
   /** `id` do máy người ghi tạo (newLeadId), như addCreator. */
   | ({ type: "addLead"; id: string; lead: ManualLeadDraft } & Meta)
-  | ({ type: "updateLead"; id: string; stage: AttributedLead["stage"]; orderValue: number } & Meta)
+  | ({ type: "updateLead"; id: string } & ManualLeadTerms & Meta)
   | ({ type: "removeLead"; id: string } & Meta)
   | ({ type: "addNote"; id: string; text: string } & Meta)
   | ({ type: "rate"; id: string; rating: Omit<Rating, "by" | "at"> } & Meta)
@@ -188,10 +193,16 @@ const PHONE_IN_TEXT = "Không ghi số điện thoại khách ở đây; số kh
 /** Chuỗi có dãy từ 8 chữ số trở lên (bỏ dấu cách, chấm, ngoặc, dấu cộng) thì coi như có số điện thoại. */
 const hasPhone = (s: string) => /\d{8,}/.test(s.replace(/[\s.()+]/g, ""));
 
-function leadValueIssue(stage: AttributedLead["stage"], value: number): string | null {
-  if (!(Number.isInteger(value) && value >= 0)) return "Giá trị đơn là số tiền không âm.";
-  if ((stage === "deposit" || stage === "won") && !(value > 0))
+/** VAT tối đa, hoa hồng tối đa nhập được trên một đơn ghi tay (%). */
+export const MAX_VAT = 20;
+export const MAX_RATE = 30;
+
+function leadTermsIssue(t: ManualLeadTerms): string | null {
+  if (!(Number.isInteger(t.orderValue) && t.orderValue >= 0)) return "Giá trị đơn là số tiền không âm.";
+  if ((t.stage === "deposit" || t.stage === "won") && !(t.orderValue > 0))
     return "Đơn đã cọc hoặc đã chốt cần ghi giá trị đơn.";
+  if (!(t.vatRate >= 0 && t.vatRate <= MAX_VAT)) return `VAT từ 0 đến ${MAX_VAT}%.`;
+  if (!(t.commissionRate >= 0 && t.commissionRate <= MAX_RATE)) return `Hoa hồng từ 0 đến ${MAX_RATE}%.`;
   return null;
 }
 
@@ -264,14 +275,14 @@ export function kocDenied(data: KocData, a: KocAction, who: KocWho): string | nu
         const who = data.creators.find((c) => c.id === dup.creatorId)?.name ?? "người khác";
         return `Đơn ${code} đã ghi cho ${who}.`;
       }
-      return leadValueIssue(l.stage, l.orderValue);
+      return leadTermsIssue(l);
     }
     case "updateLead":
     case "removeLead": {
       const l = data.leads.find((x) => x.id === a.id);
       if (!l) return "Không tìm thấy đơn này.";
       if (!l.manual) return "Chỉ sửa, xóa được đơn ghi tay.";
-      return a.type === "updateLead" ? leadValueIssue(a.stage, a.orderValue) : null;
+      return a.type === "updateLead" ? leadTermsIssue(a) : null;
     }
     case "setStatus":
     case "addNote":
@@ -373,9 +384,13 @@ const EDIT_LABEL = {
   note: "ghi chú",
 } satisfies Partial<Record<keyof Creator, string>>;
 
+const pct = (n: number) => `${n.toLocaleString("vi-VN")}%`;
 const leadText = (l: AttributedLead) =>
   `${l.name}${l.orderCode ? ` (${l.orderCode})` : ""}, ${LEAD_STAGE_LABEL[l.stage] ?? l.stage}` +
-  (l.orderValue ? `, ${l.orderValue.toLocaleString("vi-VN")}đ` : "");
+  (l.orderValue ? `, ${l.orderValue.toLocaleString("vi-VN")}đ` : "") +
+  (l.commissionRate !== undefined
+    ? `, hoa hồng ${pct(l.commissionRate)} trên giá trước VAT ${pct(l.vatRate ?? 0)}`
+    : "");
 
 function log(data: KocData, creatorId: string, a: Meta, text: string): KocData {
   return { ...data, activity: [{ creatorId, at: a.at, actor: a.actor, text }, ...data.activity] };
@@ -518,7 +533,13 @@ export function kocReducer(data: KocData, a: KocAction): KocData {
     }
     case "updateLead": {
       const prev = data.leads.find((x) => x.id === a.id)!;
-      const l = { ...prev, stage: a.stage, orderValue: a.orderValue };
+      const l = {
+        ...prev,
+        stage: a.stage,
+        orderValue: a.orderValue,
+        vatRate: a.vatRate,
+        commissionRate: a.commissionRate,
+      };
       return log(
         { ...data, leads: data.leads.map((x) => (x.id === a.id ? l : x)) },
         l.creatorId,
