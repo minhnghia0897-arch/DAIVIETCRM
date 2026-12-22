@@ -1,5 +1,8 @@
+import { LEAD_STAGE_LABEL } from "@/lib/leads/labels";
+
 import { BUDGET_LIMIT, FORMAT_LABEL, STATUS_LABEL, nextStatus, stepBlocker } from "./logic";
 import type {
+  AttributedLead,
   Booking,
   Contract,
   ContractFile,
@@ -34,6 +37,32 @@ type Meta = { actor: string; at: string };
 export type CreatorDraft = Omit<Creator, "id" | "createdAt" | "rating" | "contract"> & {
   contract: Creator["contract"];
 };
+/**
+ * Thông tin hồ sơ sửa được; trạng thái, người phụ trách, hợp đồng, đánh giá có thao tác riêng. Có `phoneFull` thì thay
+ * số (chuỗi rỗng là bỏ số), không có thì giữ số cũ: người không được xem số không thấy số cũ nên không ghi đè nhầm.
+ */
+export type CreatorEdit = Pick<
+  Creator,
+  | "name"
+  | "realName"
+  | "kind"
+  | "audience"
+  | "livesIn"
+  | "niches"
+  | "channels"
+  | "rates"
+  | "trackingCode"
+  | "zalo"
+  | "agency"
+  | "note"
+> & { phoneFull?: string; phoneMasked?: string };
+
+/** Lead, đơn nhân viên ghi tay về một KOL, KOC; giai đoạn và giá trị sửa được về sau (cọc rồi chốt). */
+export type ManualLeadDraft = Pick<
+  AttributedLead,
+  "creatorId" | "bookingId" | "name" | "market" | "createdAt" | "stage" | "orderValue"
+> & { orderCode: string; note: string };
+
 export type BookingDraft = Pick<
   Booking,
   "creatorId" | "campaign" | "products" | "format" | "postAt" | "fee" | "commissionRate" | "note"
@@ -46,6 +75,11 @@ export type KocAction =
   | ({ type: "setStatus"; id: string; status: PartnerStatus } & Meta)
   | ({ type: "setOwner"; id: string; ownerId: string } & Meta)
   | ({ type: "removeCreator"; id: string } & Meta)
+  | ({ type: "editCreator"; id: string; creator: CreatorEdit } & Meta)
+  /** `id` do máy người ghi tạo (newLeadId), như addCreator. */
+  | ({ type: "addLead"; id: string; lead: ManualLeadDraft } & Meta)
+  | ({ type: "updateLead"; id: string; stage: AttributedLead["stage"]; orderValue: number } & Meta)
+  | ({ type: "removeLead"; id: string } & Meta)
   | ({ type: "addNote"; id: string; text: string } & Meta)
   | ({ type: "rate"; id: string; rating: Omit<Rating, "by" | "at"> } & Meta)
   | ({ type: "addBooking"; booking: BookingDraft } & Meta)
@@ -112,15 +146,61 @@ export function nextCreatorId(data: KocData): string {
   return `kc-${Math.max(data.creators.length, ...used, ...removed) + 1}`;
 }
 
-/** Mã hồ sơ mới, ngẫu nhiên nên hai người thêm cùng lúc không trùng; tránh mã đang dùng hay đã xóa. */
-export function newCreatorId(data: KocData): string {
-  const taken = new Set([...data.creators.map((c) => c.id), ...data.activity.map((a) => a.creatorId)]);
+function randomId(prefix: string, taken: ReadonlySet<string>): string {
   for (;;) {
     // getRandomValues chạy cả khi trang mở qua http (randomUUID chỉ có trên https).
     const hex = Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, "0"));
-    const id = `kc-${hex.join("")}`;
+    const id = `${prefix}-${hex.join("")}`;
     if (!taken.has(id)) return id;
   }
+}
+
+/** Mã hồ sơ mới, ngẫu nhiên nên hai người thêm cùng lúc không trùng; tránh mã đang dùng hay đã xóa. */
+export function newCreatorId(data: KocData): string {
+  return randomId(
+    "kc",
+    new Set([...data.creators.map((c) => c.id), ...data.activity.map((a) => a.creatorId)]),
+  );
+}
+
+/** Mã đơn ghi tay mới, ngẫu nhiên như mã hồ sơ. */
+export function newLeadId(data: KocData): string {
+  return randomId("ld", new Set(data.leads.map((l) => l.id)));
+}
+
+/** Số che tạm trên máy người nhập cho tới khi server chuẩn hóa và che lại theo đầu số. */
+export function draftPhoneMask(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  return digits.length >= 6 ? `${digits.slice(0, 3)}•••${digits.slice(-3)}` : "Chưa có";
+}
+
+/** Giai đoạn chọn được khi ghi đơn tay, theo thứ tự. */
+export const MANUAL_STAGES: AttributedLead["stage"][] = [
+  "new",
+  "contacted",
+  "quoted",
+  "deposit",
+  "won",
+  "lost",
+];
+
+const PHONE_IN_TEXT = "Không ghi số điện thoại khách ở đây; số khách nằm ở hồ sơ khách trên CRM.";
+/** Chuỗi có dãy từ 8 chữ số trở lên (bỏ dấu cách, chấm, ngoặc, dấu cộng) thì coi như có số điện thoại. */
+const hasPhone = (s: string) => /\d{8,}/.test(s.replace(/[\s.()+]/g, ""));
+
+function leadValueIssue(stage: AttributedLead["stage"], value: number): string | null {
+  if (!(Number.isInteger(value) && value >= 0)) return "Giá trị đơn là số tiền không âm.";
+  if ((stage === "deposit" || stage === "won") && !(value > 0))
+    return "Đơn đã cọc hoặc đã chốt cần ghi giá trị đơn.";
+  return null;
+}
+
+function codeIssue(data: KocData, raw: string, selfId?: string): string | null {
+  const code = raw.trim().toUpperCase();
+  if (!/^[A-Z0-9]{3,12}$/.test(code)) return "Mã giới thiệu gồm 3 đến 12 chữ in và số, không dấu.";
+  if (data.creators.some((x) => x.id !== selfId && x.trackingCode === code))
+    return `Mã ${code} đã có người dùng.`;
+  return null;
 }
 
 /** Hồ sơ thêm nhầm chỉ xóa được khi chưa có booking, hàng mẫu, tiền trả hay lead nào gắn với người đó. */
@@ -153,10 +233,45 @@ export function kocDenied(data: KocData, a: KocAction, who: KocWho): string | nu
       if (!c.name.trim()) return "Cần nhập tên hiển thị.";
       if (!c.channels.length || !c.channels.every((ch) => ch.handle.trim()))
         return "Cần ít nhất một kênh có tên tài khoản.";
-      const code = c.trackingCode.trim().toUpperCase();
-      if (!/^[A-Z0-9]{3,12}$/.test(code)) return "Mã giới thiệu gồm 3 đến 12 chữ in và số, không dấu.";
-      if (data.creators.some((x) => x.trackingCode === code)) return `Mã ${code} đã có người dùng.`;
-      return null;
+      if (c.channels.some((ch) => ch.url.trim() && !/^https:\/\/\S+$/.test(ch.url.trim())))
+        return "Link kênh cần bắt đầu bằng https://";
+      return codeIssue(data, c.trackingCode);
+    }
+    case "editCreator": {
+      if (!creator(a.id)) return "Không tìm thấy KOL, KOC này.";
+      const e = a.creator;
+      if (!e.name.trim()) return "Cần nhập tên hiển thị.";
+      if (!e.channels.length || !e.channels.every((ch) => ch.handle.trim()))
+        return "Cần ít nhất một kênh có tên tài khoản.";
+      if (e.channels.some((ch) => ch.url.trim() && !/^https:\/\/\S+$/.test(ch.url.trim())))
+        return "Link kênh cần bắt đầu bằng https://";
+      return codeIssue(data, e.trackingCode, a.id);
+    }
+    case "addLead": {
+      const l = a.lead;
+      if (!/^[a-z0-9-]{1,40}$/.test(a.id) || data.leads.some((x) => x.id === a.id))
+        return "Đơn này đã ghi rồi, tải lại trang rồi thử lại.";
+      if (!creator(l.creatorId)) return "Không tìm thấy KOL, KOC này.";
+      if (!l.name.trim()) return "Cần ghi tên khách hoặc mã đơn.";
+      if ([l.name, l.orderCode, l.note].some(hasPhone)) return PHONE_IN_TEXT;
+      if (l.bookingId && booking(l.bookingId)?.creatorId !== l.creatorId)
+        return "Booking không thuộc người này.";
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(l.createdAt) || l.createdAt > vnDay(a.at))
+        return "Ngày đơn không được sau hôm nay.";
+      const code = l.orderCode.trim().toUpperCase();
+      const dup = code ? data.leads.find((x) => x.orderCode?.toUpperCase() === code) : null;
+      if (dup) {
+        const who = data.creators.find((c) => c.id === dup.creatorId)?.name ?? "người khác";
+        return `Đơn ${code} đã ghi cho ${who}.`;
+      }
+      return leadValueIssue(l.stage, l.orderValue);
+    }
+    case "updateLead":
+    case "removeLead": {
+      const l = data.leads.find((x) => x.id === a.id);
+      if (!l) return "Không tìm thấy đơn này.";
+      if (!l.manual) return "Chỉ sửa, xóa được đơn ghi tay.";
+      return a.type === "updateLead" ? leadValueIssue(a.stage, a.orderValue) : null;
     }
     case "setStatus":
     case "addNote":
@@ -240,6 +355,27 @@ export function kocDenied(data: KocData, a: KocAction, who: KocWho): string | nu
       return creator(a.id)?.contract?.files.some((f) => f.id === a.fileId) ? null : "Không tìm thấy tệp này.";
   }
 }
+
+/** Trường hiện trong dòng hoạt động khi sửa thông tin. Không ghi giá trị số điện thoại vào nhật ký. */
+const EDIT_LABEL = {
+  name: "tên hiển thị",
+  realName: "tên thật",
+  kind: "loại",
+  audience: "khán giả",
+  livesIn: "nơi sống",
+  niches: "chủ đề",
+  channels: "kênh",
+  rates: "bảng giá",
+  trackingCode: "mã giới thiệu",
+  phoneFull: "số điện thoại",
+  zalo: "Zalo",
+  agency: "quản lý, agency",
+  note: "ghi chú",
+} satisfies Partial<Record<keyof Creator, string>>;
+
+const leadText = (l: AttributedLead) =>
+  `${l.name}${l.orderCode ? ` (${l.orderCode})` : ""}, ${LEAD_STAGE_LABEL[l.stage] ?? l.stage}` +
+  (l.orderValue ? `, ${l.orderValue.toLocaleString("vi-VN")}đ` : "");
 
 function log(data: KocData, creatorId: string, a: Meta, text: string): KocData {
   return { ...data, activity: [{ creatorId, at: a.at, actor: a.actor, text }, ...data.activity] };
@@ -328,6 +464,75 @@ export function kocReducer(data: KocData, a: KocAction): KocData {
         a.id,
         a,
         `Xóa hồ sơ thêm nhầm ${name}`.trim(),
+      );
+    }
+    case "editCreator": {
+      const prev = data.creators.find((c) => c.id === a.id)!;
+      const { phoneFull, phoneMasked, ...e } = a.creator;
+      const day = vnDay(a.at);
+      const channels = e.channels.map((ch) => {
+        const handle = ch.handle.trim();
+        const url = ch.url.trim();
+        const old = prev.channels.find((o) => o.platform === ch.platform && o.handle === handle);
+        const same =
+          old &&
+          old.url === url &&
+          old.followers === ch.followers &&
+          old.avgViews === ch.avgViews &&
+          old.engagementRate === ch.engagementRate;
+        return { ...ch, handle, url, updatedAt: same ? old.updatedAt : day };
+      });
+      const next: Creator = {
+        ...prev,
+        ...e,
+        name: e.name.trim(),
+        realName: e.realName.trim(),
+        livesIn: e.livesIn.trim(),
+        agency: e.agency?.trim() || null,
+        note: e.note.trim(),
+        trackingCode: e.trackingCode.trim().toUpperCase(),
+        channels,
+        ...(phoneFull === undefined ? {} : { phoneFull, phoneMasked: phoneMasked ?? "Chưa có" }),
+      };
+      const changed = (Object.keys(EDIT_LABEL) as (keyof typeof EDIT_LABEL)[])
+        .filter((k) => JSON.stringify(prev[k]) !== JSON.stringify(next[k]))
+        .map((k) => EDIT_LABEL[k]);
+      return log(
+        { ...data, creators: data.creators.map((c) => (c.id === a.id ? next : c)) },
+        a.id,
+        a,
+        changed.length ? `Sửa thông tin: ${changed.join(", ")}` : "Sửa thông tin",
+      );
+    }
+    case "addLead": {
+      const l: AttributedLead = {
+        ...a.lead,
+        id: a.id,
+        name: a.lead.name.trim(),
+        orderCode: a.lead.orderCode.trim().toUpperCase(),
+        note: a.lead.note.trim(),
+        manual: true,
+        recordedBy: a.actor,
+      };
+      return log({ ...data, leads: [l, ...data.leads] }, l.creatorId, a, `Ghi đơn nhập tay: ${leadText(l)}`);
+    }
+    case "updateLead": {
+      const prev = data.leads.find((x) => x.id === a.id)!;
+      const l = { ...prev, stage: a.stage, orderValue: a.orderValue };
+      return log(
+        { ...data, leads: data.leads.map((x) => (x.id === a.id ? l : x)) },
+        l.creatorId,
+        a,
+        `Sửa đơn nhập tay: ${leadText(l)}`,
+      );
+    }
+    case "removeLead": {
+      const l = data.leads.find((x) => x.id === a.id)!;
+      return log(
+        { ...data, leads: data.leads.filter((x) => x.id !== a.id) },
+        l.creatorId,
+        a,
+        `Xóa đơn nhập tay: ${l.name}${l.orderCode ? ` (${l.orderCode})` : ""}`,
       );
     }
     case "addNote":

@@ -157,6 +157,12 @@ export interface AttributedLead {
   stage: "new" | "contacted" | "quoted" | "deposit" | "won" | "lost";
   /** Giá trị đơn (đồng) khi đã cọc hoặc hoàn tất. */
   orderValue: number;
+  /** Nhân viên ghi tay trên hồ sơ KOL, KOC (lead, đơn của CRM chưa tự quy về mã giới thiệu). */
+  manual?: boolean;
+  /** Mã đơn trên CRM hoặc sàn, để đối chiếu và không ghi trùng một đơn hai lần. */
+  orderCode?: string;
+  note?: string;
+  recordedBy?: string;
 }
 
 export interface Payout {

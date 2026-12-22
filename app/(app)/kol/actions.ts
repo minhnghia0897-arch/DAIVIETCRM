@@ -56,6 +56,16 @@ export async function kocAct(input: unknown, okMessage?: string): Promise<Action
     audit.name = a.creator.name;
     audit.owner_id = a.creator.ownerId;
   }
+  if (a.type === "editCreator") {
+    // zod đã bỏ phoneMasked trình duyệt gửi; có số mới thì chuẩn hóa và che lại theo đầu số.
+    const e = a.creator;
+    const phone = e.phoneFull === undefined ? {} : kocPhone({ phoneFull: e.phoneFull, audience: e.audience });
+    if (typeof phone === "string") return { ok: false, message: phone };
+    a = { ...a, creator: { ...e, ...phone, trackingCode: e.trackingCode.trim().toUpperCase() } };
+    audit.name = e.name.trim();
+  }
+  if (a.type === "addLead") Object.assign(audit, { stage: a.lead.stage, amount: a.lead.orderValue });
+  if (a.type === "updateLead") Object.assign(audit, { stage: a.stage, amount: a.orderValue });
   if (a.type === "setOwner") audit.owner_id = a.ownerId;
   if (a.type === "recordPayout") Object.assign(audit, { amount: a.payout.amount, kind: a.payout.kind });
   if (a.type === "advanceBooking") audit.booking = a.id;

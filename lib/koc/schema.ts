@@ -50,11 +50,49 @@ const creator = z.object({
   note: text(500),
 });
 
+// Người không được xem số không gửi phoneFull (giữ số cũ). phoneMasked server tự tính lại theo đầu số.
+const creatorEdit = creator
+  .pick({
+    name: true,
+    realName: true,
+    kind: true,
+    audience: true,
+    livesIn: true,
+    niches: true,
+    channels: true,
+    rates: true,
+    trackingCode: true,
+    zalo: true,
+    agency: true,
+    note: true,
+  })
+  .extend({ phoneFull: text(40).optional() });
+
+const leadStage = z.enum(["new", "contacted", "quoted", "deposit", "won", "lost"]);
+
 export const kocActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("addCreator"), id: id.optional(), creator }),
   z.object({ type: z.literal("setStatus"), id, status: partnerStatus }),
   z.object({ type: z.literal("setOwner"), id, ownerId: z.uuid("Chọn người phụ trách.") }),
   z.object({ type: z.literal("removeCreator"), id }),
+  z.object({ type: z.literal("editCreator"), id, creator: creatorEdit }),
+  z.object({
+    type: z.literal("addLead"),
+    id,
+    lead: z.object({
+      creatorId: id,
+      bookingId: id.nullable(),
+      name: text(80),
+      orderCode: text(40),
+      market: z.enum(["VN", "KR"]),
+      createdAt: ymd,
+      stage: leadStage,
+      orderValue: money,
+      note: text(300),
+    }),
+  }),
+  z.object({ type: z.literal("updateLead"), id, stage: leadStage, orderValue: money }),
+  z.object({ type: z.literal("removeLead"), id }),
   z.object({ type: z.literal("addNote"), id, text: text(1000).trim().min(1, "Ghi chú trống.") }),
   z.object({
     type: z.literal("rate"),

@@ -205,6 +205,41 @@ test("chưa có hợp đồng: tải file Word ngay ở thẻ, điền hoa hồn
   await expect(page.getByRole("form", { name: "Tạo hợp đồng" })).toHaveCount(0);
 });
 
+test("sửa thông tin, link kênh bấm mở tab mới, ghi đơn nhập tay", async ({ page }) => {
+  await as(page, "marketing", "kol/koc-ngoc/");
+  const channels = page.getByRole("region", { name: "Kênh mạng xã hội" });
+  await expect(channels.getByRole("link", { name: "@ngocgiadinhnho" }).first()).toHaveAttribute(
+    "target",
+    "_blank",
+  );
+
+  await page.getByRole("button", { name: "Sửa thông tin" }).click();
+  const form = page.getByRole("form", { name: "Sửa thông tin KOL, KOC" });
+  await form.getByLabel("Tên thật").fill("Nguyễn Thị Ngọc");
+  await form.getByLabel(/^Ghi chú/).fill("Bài mẫu: https://www.tiktok.com/@ngocgiadinhnho/video/1");
+  await form.getByRole("button", { name: "Lưu thông tin" }).click();
+  await expect(toast(page)).toContainText("Đã lưu thông tin");
+  const contact = page.getByRole("region", { name: "Liên hệ" });
+  await expect(contact).toContainText("Nguyễn Thị Ngọc");
+  await expect(contact.getByRole("link", { name: /video\/1$/ })).toHaveAttribute("target", "_blank");
+
+  const sec = page.getByRole("region", { name: "Lead và đơn có mã giới thiệu" });
+  await sec.getByRole("button", { name: "Ghi đơn nhập tay" }).click();
+  const order = sec.getByRole("form", { name: "Ghi đơn nhập tay" });
+  await order.getByLabel("Khách (tên gọi, không ghi số)").fill("Anh Tùng 0901234567");
+  await order.getByLabel("Giá trị đơn (đồng)").fill("35590000");
+  await order.getByRole("button", { name: "Lưu đơn" }).click();
+  await expect(toast(page)).toContainText("Không ghi số điện thoại");
+  await order.getByLabel("Khách (tên gọi, không ghi số)").fill("Anh Tùng, Thủ Đức");
+  await order.getByRole("button", { name: "Lưu đơn" }).click();
+  await expect(toast(page)).toContainText("Đã ghi đơn");
+  await expect(sec).toContainText("Anh Tùng, Thủ Đức");
+  await expect(sec).toContainText("35.590.000");
+  await expect(page.getByRole("region", { name: "Dòng hoạt động" })).toContainText(
+    "Ghi đơn nhập tay: Anh Tùng, Thủ Đức, Chốt đơn, 35.590.000đ",
+  );
+});
+
 test("telesale không thấy menu Marketing, KOL, KOC", async ({ page }) => {
   await as(page, "telesale", "home/");
   const nav = page.getByRole("navigation", { name: "Ứng dụng" });

@@ -8,6 +8,7 @@ import type {
   PartnerStatus,
   Platform,
   Post,
+  SocialChannel,
 } from "./types";
 
 // Nhãn tiếng Việt, bước booking và chỉ số hiệu quả của KOL, KOC. Hàm thuần: nhận dữ liệu và thời điểm từ ngoài.
@@ -40,6 +41,25 @@ export const PLATFORM_LABEL: Record<Platform, string> = {
   youtube: "YouTube",
   instagram: "Instagram",
 };
+
+const PROFILE_URL: Record<Platform, (handle: string) => string> = {
+  tiktok: (h) => `https://www.tiktok.com/@${h}`,
+  facebook: (h) => `https://www.facebook.com/${h}`,
+  youtube: (h) => `https://www.youtube.com/@${h}`,
+  instagram: (h) => `https://www.instagram.com/${h}`,
+};
+
+/**
+ * Link mở kênh trong tab mới: link đã lưu; tên tài khoản dán nguyên link; hoặc dựng từ tên tài khoản dạng
+ * @ten.tai.khoan. Null khi tên có dấu cách hay dấu tiếng Việt (tên trang Facebook) mà chưa lưu link.
+ */
+export function channelUrl(ch: Pick<SocialChannel, "platform" | "handle" | "url">): string | null {
+  if (/^https:\/\/\S+$/i.test(ch.url.trim())) return ch.url.trim();
+  const h = ch.handle.trim();
+  if (/^https?:\/\/\S+$/i.test(h)) return h;
+  const m = /^@?([A-Za-z0-9._-]{2,60})$/.exec(h);
+  return m ? PROFILE_URL[ch.platform](m[1]) : null;
+}
 
 export const FORMAT_LABEL: Record<ContentFormat, string> = {
   short_video: "Video ngắn",

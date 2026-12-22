@@ -236,6 +236,7 @@ function AddCreator({ onDone }: { onDone: () => void }) {
     niches: "",
     platform: "tiktok" as Platform,
     handle: "",
+    url: "",
     followers: "",
     videoPrice: "",
     phone: "",
@@ -277,7 +278,7 @@ function AddCreator({ onDone }: { onDone: () => void }) {
             {
               platform: f.platform,
               handle: f.handle.trim(),
-              url: "",
+              url: f.url.trim(),
               followers: Number(f.followers) || 0,
               avgViews: 0,
               engagementRate: 0,
@@ -344,6 +345,18 @@ function AddCreator({ onDone }: { onDone: () => void }) {
         </Field>
         <Field label="Tài khoản">
           <input className={input} value={f.handle} onChange={set("handle")} placeholder="@ten.tai.khoan" />
+        </Field>
+        <Field label="Link kênh">
+          <input
+            className={input}
+            type="url"
+            value={f.url}
+            onChange={set("url")}
+            placeholder="https://www.tiktok.com/@..."
+            pattern="https://.+"
+            title="Link cần bắt đầu bằng https://"
+            maxLength={500}
+          />
         </Field>
         <Field label="Người theo dõi">
           <input className={input} inputMode="numeric" value={f.followers} onChange={set("followers")} />

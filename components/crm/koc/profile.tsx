@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { formatDate, formatDateTime, formatMoney, formatMoneyShort } from "@/lib/format";
-import { LEAD_STAGE_LABEL } from "@/lib/leads/labels";
 import { KOC_MANAGE, KOC_PAYOUT, removeBlocker } from "@/lib/koc/actions";
 import {
   AUDIENCE_LABEL,
@@ -14,6 +13,7 @@ import {
   PLATFORM_LABEL,
   STATUS_LABEL,
   STATUS_TONE,
+  channelUrl,
   creatorStats,
   formatFollowers,
   formatRoas,
@@ -25,6 +25,9 @@ import type { Creator, PartnerStatus } from "@/lib/koc/types";
 import { PageHead } from "../parts";
 import { BookingForm, BookingList } from "./bookings";
 import { ContractBlock } from "./contract";
+import { EditCreator } from "./edit";
+import { LeadsSection } from "./leads";
+import { ExternalLink, LinkText } from "./link-text";
 import { Field } from "./list";
 import { useKoc } from "./provider";
 
@@ -38,6 +41,7 @@ export function KocProfile({ id }: { id: string }) {
   const { data, who, act, staffName, staff, today } = useKoc();
   const router = useRouter();
   const [booking, setBooking] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const c = data.creators.find((x) => x.id === id);
   if (!c)
@@ -52,9 +56,6 @@ export function KocProfile({ id }: { id: string }) {
   const daysLeft = c.contract
     ? Math.round((Date.parse(c.contract.endsOn) - Date.parse(today)) / 86_400_000)
     : null;
-  const leads = data.leads
-    .filter((l) => l.creatorId === c.id)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const activity = data.activity.filter((a) => a.creatorId === c.id).sort((a, b) => b.at.localeCompare(a.at));
 
   return (
@@ -86,6 +87,11 @@ export function KocProfile({ id }: { id: string }) {
                 </option>
               ))}
             </select>
+          ) : null}
+          {manage ? (
+            <button type="button" className="c-btn" onClick={() => setEditing((v) => !v)}>
+              Sửa thông tin
+            </button>
           ) : null}
           {manage && c.status !== "paused" && c.status !== "ended" ? (
             <button type="button" className="c-btn is-blue" onClick={() => setBooking((v) => !v)}>
@@ -199,6 +205,7 @@ export function KocProfile({ id }: { id: string }) {
         </section>
       ) : null}
 
+      {editing ? <EditCreator c={c} onDone={() => setEditing(false)} /> : null}
       {booking ? <BookingForm creatorId={c.id} onDone={() => setBooking(false)} /> : null}
 
       <div className="c-g84">
@@ -217,57 +224,7 @@ export function KocProfile({ id }: { id: string }) {
             />
           </section>
 
-          <section className="c-card" aria-label="Lead và đơn có mã giới thiệu">
-            <div className="c-ch">
-              <h2>Lead và đơn có mã {c.trackingCode}</h2>
-              <span className="c-lbl ml-auto">
-                {s.leads} lead, {s.deposits} đã cọc trở lên, chi phí mỗi lead{" "}
-                {s.cpl ? formatMoneyShort(s.cpl) : "chưa có"}
-              </span>
-            </div>
-            {leads.length ? (
-              <div className="c-tw">
-                <table className="c-table">
-                  <thead>
-                    <tr>
-                      <th>Khách</th>
-                      <th>Ngày vào</th>
-                      <th>Từ booking</th>
-                      <th>Giai đoạn</th>
-                      <th className="text-right">Giá trị đơn</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {leads.map((l) => (
-                      <tr key={l.id}>
-                        <td>{l.name}</td>
-                        <td className="tabular">{formatDate(l.createdAt)}</td>
-                        <td>
-                          {l.bookingId
-                            ? (data.bookings.find((b) => b.id === l.bookingId)?.campaign ?? "")
-                            : "Mã giới thiệu"}
-                        </td>
-                        <td>
-                          <span
-                            className={`c-pill ${l.stage === "won" ? "is-ok" : l.stage === "lost" ? "is-err" : "is-n"}`}
-                          >
-                            {LEAD_STAGE_LABEL[l.stage] ?? l.stage}
-                          </span>
-                        </td>
-                        <td className="text-right tabular">
-                          {l.orderValue ? formatMoneyShort(l.orderValue) : ""}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="c-empty">
-                Chưa có lead nào có mã {c.trackingCode}. Nhắc người này ghim mã hoặc link Zalo OA trong bài.
-              </p>
-            )}
-          </section>
+          <LeadsSection c={c} />
 
           <section className="c-card" aria-label="Dòng hoạt động">
             <div className="c-ch">
@@ -278,7 +235,7 @@ export function KocProfile({ id }: { id: string }) {
               {activity.map((a, i) => (
                 <li key={i} className="flex gap-2 border-t border-line-2 py-1.5 first:border-t-0">
                   <span className="min-w-0 flex-1">
-                    {a.text}
+                    <LinkText text={a.text} />
                     <span className="c-lbl block">{staffName(a.actor)}</span>
                   </span>
                   <span className="c-lbl tabular">{formatDateTime(a.at)}</span>
@@ -295,24 +252,21 @@ export function KocProfile({ id }: { id: string }) {
               <h2>Kênh</h2>
             </div>
             <ul className="m-0 list-none px-4 pb-3">
-              {c.channels.map((ch) => (
-                <li key={ch.platform + ch.handle} className="border-t border-line-2 py-2 first:border-t-0">
-                  <b>{PLATFORM_LABEL[ch.platform]}</b>{" "}
-                  {ch.url ? (
-                    <a href={ch.url} target="_blank" rel="noreferrer" className="c-link">
-                      {ch.handle}
-                    </a>
-                  ) : (
-                    ch.handle
-                  )}
-                  <span className="c-lbl block">
-                    {formatFollowers(ch.followers)} người theo dõi
-                    {ch.avgViews ? `, xem trung bình ${formatFollowers(ch.avgViews)}` : ""}
-                    {ch.engagementRate ? `, tương tác ${ch.engagementRate.toLocaleString("vi-VN")}%` : ""}
-                  </span>
-                  <span className="c-lbl block">Cập nhật {formatDate(ch.updatedAt)}</span>
-                </li>
-              ))}
+              {c.channels.map((ch) => {
+                const url = channelUrl(ch);
+                return (
+                  <li key={ch.platform + ch.handle} className="border-t border-line-2 py-2 first:border-t-0">
+                    <b>{PLATFORM_LABEL[ch.platform]}</b>{" "}
+                    {url ? <ExternalLink href={url}>{ch.handle}</ExternalLink> : ch.handle}
+                    <span className="c-lbl block">
+                      {formatFollowers(ch.followers)} người theo dõi
+                      {ch.avgViews ? `, xem trung bình ${formatFollowers(ch.avgViews)}` : ""}
+                      {ch.engagementRate ? `, tương tác ${ch.engagementRate.toLocaleString("vi-VN")}%` : ""}
+                    </span>
+                    <span className="c-lbl block">Cập nhật {formatDate(ch.updatedAt)}</span>
+                  </li>
+                );
+              })}
             </ul>
           </section>
 
@@ -400,7 +354,9 @@ function Contact({ c }: { c: Creator }) {
         {c.note ? (
           <div>
             <dt className="c-lbl">Ghi chú</dt>
-            <dd className="m-0">{c.note}</dd>
+            <dd className="m-0 min-w-0 whitespace-pre-line">
+              <LinkText text={c.note} />
+            </dd>
           </div>
         ) : null}
       </dl>
