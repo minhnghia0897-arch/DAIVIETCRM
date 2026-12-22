@@ -40,7 +40,9 @@ export type BookingDraft = Pick<
 >;
 
 export type KocAction =
-  | ({ type: "addCreator"; creator: CreatorDraft } & Meta)
+  /** `id` do máy người thêm tạo (newCreatorId) để mở đúng hồ sơ vừa thêm dù người khác cùng lúc thêm người mới;
+   * nhật ký cũ không có `id` thì đánh số theo thứ tự (nextCreatorId). */
+  | ({ type: "addCreator"; id?: string; creator: CreatorDraft } & Meta)
   | ({ type: "setStatus"; id: string; status: PartnerStatus } & Meta)
   | ({ type: "setOwner"; id: string; ownerId: string } & Meta)
   | ({ type: "removeCreator"; id: string } & Meta)
@@ -61,14 +63,42 @@ export type KocAction =
     } & Meta)
   | ({ type: "removeContractFile"; id: string; fileId: string } & Meta);
 
-/** Tệp hợp đồng nhận: PDF, ảnh chụp, Word; tối đa 10MB mỗi tệp. */
+/** Tệp hợp đồng nhận: PDF, ảnh chụp, Word (.docx và .doc cũ); tối đa 10MB mỗi tệp. */
 export const CONTRACT_FILE_TYPES: Record<string, string> = {
   "application/pdf": "PDF",
   "image/jpeg": "Ảnh JPG",
   "image/png": "Ảnh PNG",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word",
+  "application/msword": "Word",
+};
+/** Đuôi tệp lưu trong bucket theo loại tệp. */
+export const CONTRACT_FILE_EXT: Record<string, string> = {
+  "application/pdf": "pdf",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/msword": "doc",
 };
 export const CONTRACT_FILE_MAX = 10 * 1024 * 1024;
+
+const MIME_BY_EXT: Record<string, string> = {
+  pdf: "application/pdf",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  doc: "application/msword",
+};
+
+/**
+ * Loại tệp hợp đồng theo trình duyệt báo, hoặc theo đuôi tên tệp khi trình duyệt không biết (máy Windows chưa cài
+ * Word thường báo trống với tệp .docx, .doc). Trả chuỗi trình duyệt báo nếu không nhận ra.
+ */
+export function contractFileMime(name: string, type: string): string {
+  if (CONTRACT_FILE_TYPES[type]) return type;
+  const ext = name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1];
+  return (ext && MIME_BY_EXT[ext]) || type;
+}
 
 const READ_ONLY = "Đang xem như người dùng khác, chỉ đọc.";
 
@@ -80,6 +110,17 @@ export function nextCreatorId(data: KocData): string {
   const used = data.creators.map((c) => Number(/^kc-(\d+)$/.exec(c.id)?.[1] ?? 0));
   const removed = data.activity.map((a) => Number(/^kc-(\d+)$/.exec(a.creatorId)?.[1] ?? 0));
   return `kc-${Math.max(data.creators.length, ...used, ...removed) + 1}`;
+}
+
+/** Mã hồ sơ mới, ngẫu nhiên nên hai người thêm cùng lúc không trùng; tránh mã đang dùng hay đã xóa. */
+export function newCreatorId(data: KocData): string {
+  const taken = new Set([...data.creators.map((c) => c.id), ...data.activity.map((a) => a.creatorId)]);
+  for (;;) {
+    // getRandomValues chạy cả khi trang mở qua http (randomUUID chỉ có trên https).
+    const hex = Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, "0"));
+    const id = `kc-${hex.join("")}`;
+    if (!taken.has(id)) return id;
+  }
 }
 
 /** Hồ sơ thêm nhầm chỉ xóa được khi chưa có booking, hàng mẫu, tiền trả hay lead nào gắn với người đó. */
@@ -102,6 +143,13 @@ export function kocDenied(data: KocData, a: KocAction, who: KocWho): string | nu
   switch (a.type) {
     case "addCreator": {
       const c = a.creator;
+      if (
+        a.id !== undefined &&
+        (!/^[a-z0-9-]{1,40}$/.test(a.id) ||
+          data.creators.some((x) => x.id === a.id) ||
+          data.activity.some((x) => x.creatorId === a.id))
+      )
+        return "Hồ sơ này đã có, tải lại trang rồi thử lại.";
       if (!c.name.trim()) return "Cần nhập tên hiển thị.";
       if (!c.channels.length || !c.channels.every((ch) => ch.handle.trim()))
         return "Cần ít nhất một kênh có tên tài khoản.";
@@ -249,7 +297,7 @@ export function kocReducer(data: KocData, a: KocAction): KocData {
       );
     }
     case "addCreator": {
-      const id = nextCreatorId(data);
+      const id = a.id ?? nextCreatorId(data);
       const c: Creator = {
         ...a.creator,
         id,

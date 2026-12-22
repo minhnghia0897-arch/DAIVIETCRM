@@ -51,7 +51,7 @@ const creator = z.object({
 });
 
 export const kocActionSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("addCreator"), creator }),
+  z.object({ type: z.literal("addCreator"), id: id.optional(), creator }),
   z.object({ type: z.literal("setStatus"), id, status: partnerStatus }),
   z.object({ type: z.literal("setOwner"), id, ownerId: z.uuid("Chọn người phụ trách.") }),
   z.object({ type: z.literal("removeCreator"), id }),

@@ -172,6 +172,39 @@ test("tải tệp hợp đồng lên hồ sơ, gỡ tệp; tạo hợp đồng c
   await expect(page.getByRole("link", { name: "hop-dong-seoul.pdf", exact: true })).toBeVisible();
 });
 
+test("chưa có hợp đồng: tải file Word ngay ở thẻ, điền hoa hồng rồi lưu", async ({ page }) => {
+  await as(page, "marketing", "kol/koc-ngoc/");
+  const card = page.getByRole("region", { name: "Bảng giá và hợp đồng" });
+  await expect(card).toContainText("Chưa ký hợp đồng.");
+  // Máy chưa cài Word báo loại tệp trống: nhận theo đuôi tệp.
+  await card.getByLabel("Chọn file hợp đồng").setInputFiles({
+    name: "hop-dong-ngoc.docx",
+    mimeType: "",
+    buffer: Buffer.from("PK word"),
+  });
+  const form = card.getByRole("form", { name: "Tạo hợp đồng" });
+  await expect(form.getByRole("group", { name: "File hợp đồng" })).toContainText("hop-dong-ngoc.docx");
+  await expect(form.getByRole("group", { name: "File hợp đồng" })).toContainText("Hợp đồng chính, Word");
+  await expect(form.getByLabel("Trạng thái")).toHaveValue("signed");
+  await form.getByLabel("Số hợp đồng").fill("HĐ-KOC-2612-07");
+  await form.getByLabel("Hoa hồng (%)").fill("4");
+  await form.getByRole("button", { name: "Lưu hợp đồng và tải file" }).click();
+
+  const files = card.getByRole("group", { name: "Tệp hợp đồng" });
+  await expect(files.getByRole("link", { name: "hop-dong-ngoc.docx", exact: true })).toBeVisible();
+  await expect(files).toContainText("Hợp đồng chính, Word");
+  await expect(card).toContainText("4%");
+
+  // Tệp sai loại bị chặn ngay khi chọn.
+  await page.goto("kol/kol-seoul/");
+  await page
+    .getByRole("region", { name: "Bảng giá và hợp đồng" })
+    .getByLabel("Chọn file hợp đồng")
+    .setInputFiles({ name: "anh.gif", mimeType: "image/gif", buffer: Buffer.from("GIF89a") });
+  await expect(toast(page)).toContainText("Chỉ nhận tệp PDF, Word");
+  await expect(page.getByRole("form", { name: "Tạo hợp đồng" })).toHaveCount(0);
+});
+
 test("telesale không thấy menu Marketing, KOL, KOC", async ({ page }) => {
   await as(page, "telesale", "home/");
   const nav = page.getByRole("navigation", { name: "Ứng dụng" });

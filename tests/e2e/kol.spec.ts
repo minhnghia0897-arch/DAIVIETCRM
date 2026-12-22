@@ -59,6 +59,33 @@ test("đổi người phụ trách, lưu lại sau khi tải lại", async ({ pa
   await expect(page.getByRole("region", { name: "Dòng hoạt động" })).toContainText("Đổi người phụ trách");
 });
 
+test("chưa có hợp đồng: tải file Word lên ngay, lưu ở kho tệp riêng tư", async ({ page }) => {
+  await loginMarketing(page);
+  await page.goto("/kol");
+  await page.getByRole("link", { name: NAME }).click();
+  const card = page.getByRole("region", { name: "Bảng giá và hợp đồng" });
+  const file = `hop-dong-${SUFFIX}.doc`;
+  // Word .doc cũ, máy báo loại tệp trống: CRM nhận theo đuôi tệp.
+  await card.getByLabel("Chọn file hợp đồng").setInputFiles({
+    name: file,
+    mimeType: "",
+    buffer: Buffer.from("word cu"),
+  });
+  const form = card.getByRole("form", { name: "Tạo hợp đồng" });
+  await expect(form.getByRole("group", { name: "File hợp đồng" })).toContainText(file);
+  await form.getByLabel("Số hợp đồng").fill(`HĐ-KOC-${SUFFIX}`);
+  await form.getByLabel("Hoa hồng (%)").fill("5");
+  await form.getByRole("button", { name: "Lưu hợp đồng và tải file" }).click();
+
+  const files = card.getByRole("group", { name: "Tệp hợp đồng" });
+  await expect(files.getByRole("button", { name: file, exact: true })).toBeVisible();
+  await expect(files).toContainText("Hợp đồng chính, Word");
+  // Tải lại vẫn còn: hợp đồng và tệp đã lưu ở server.
+  await page.reload();
+  await expect(files.getByRole("button", { name: file, exact: true })).toBeVisible();
+  await expect(card).toContainText("5%");
+});
+
 test("Owner thấy số đầy đủ; xóa hồ sơ thêm nhầm", async ({ page }) => {
   await login(page, USERS.owner);
   await page.goto("/kol");

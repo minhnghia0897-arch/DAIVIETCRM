@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 
 import { useToast } from "@/components/ui/toast";
 import { formatMoneyShort } from "@/lib/format";
-import { KOC_MANAGE, nextCreatorId } from "@/lib/koc/actions";
+import { KOC_MANAGE, newCreatorId, nextCreatorId } from "@/lib/koc/actions";
 import {
   AUDIENCE_LABEL,
   KIND_LABEL,
@@ -221,7 +221,7 @@ export function KocList() {
 }
 
 function AddCreator({ onDone }: { onDone: () => void }) {
-  const { data, act, staff, today } = useKoc();
+  const { data, act, staff, today, live } = useKoc();
   const { userId } = useShell();
   const router = useRouter();
   const owners = staff.filter((s) => s.active);
@@ -250,7 +250,9 @@ function AddCreator({ onDone }: { onDone: () => void }) {
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const digits = f.phone.replace(/\D/g, "");
-    const id = nextCreatorId(data);
+    // Bản thật: mã ngẫu nhiên để hai người thêm cùng lúc vẫn mở đúng hồ sơ của mình. Bản demo tĩnh chỉ dựng sẵn
+    // trang cho mã đánh số (kol/[id]/page.demo.tsx) nên giữ cách đánh số.
+    const id = live ? newCreatorId(data) : nextCreatorId(data);
     if (!f.ownerId) {
       toast("Chọn người phụ trách trong showroom.", "err");
       return;
@@ -258,6 +260,7 @@ function AddCreator({ onDone }: { onDone: () => void }) {
     const ok = act(
       {
         type: "addCreator",
+        id,
         creator: {
           name: f.name.trim(),
           realName: f.realName.trim(),
