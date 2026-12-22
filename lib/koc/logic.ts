@@ -314,3 +314,25 @@ export function suggestCode(name: string, taken: ReadonlySet<string>): string {
   }
   return `${base}${taken.size + 1}`;
 }
+
+/** Lọc theo người phụ trách: "all" mọi người, "none" chưa giao, còn lại là id nhân sự. */
+export type OwnerFilter = "all" | "none" | (string & {});
+
+/**
+ * Phần dữ liệu của các KOL, KOC do một người phụ trách: hồ sơ cùng booking, hàng mẫu, lead, tiền trả, hoạt động của
+ * họ, để danh sách, booking, lịch đăng, hiệu quả và các chỉ số tổng chỉ tính trên những người đó.
+ */
+export function ownedBy(data: KocData, owner: OwnerFilter): KocData {
+  if (owner === "all") return data;
+  const creators = data.creators.filter((c) => (owner === "none" ? !c.ownerId : c.ownerId === owner));
+  const ids = new Set(creators.map((c) => c.id));
+  const keep = <T extends { creatorId: string }>(xs: T[]) => xs.filter((x) => ids.has(x.creatorId));
+  return {
+    creators,
+    bookings: keep(data.bookings),
+    samples: keep(data.samples),
+    leads: keep(data.leads),
+    payouts: keep(data.payouts),
+    activity: keep(data.activity),
+  };
+}

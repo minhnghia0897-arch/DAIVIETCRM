@@ -24,6 +24,7 @@ import type { Booking, ContentFormat, Platform } from "@/lib/koc/types";
 import { PageHead, Steps } from "../parts";
 import { LinkText } from "./link-text";
 import { Field } from "./list";
+import { OwnerFilter } from "./owner-filter";
 import { useKoc } from "./provider";
 
 // Booking KOL, KOC: đề xuất → (duyệt ngân sách nếu vượt mức) → chốt → gửi hàng mẫu → duyệt kịch bản → đăng →
@@ -70,7 +71,7 @@ const vnDateTime = (iso: string) => {
 const STEP_LABELS = BOOKING_FLOW.map((s) => BOOKING_LABEL[s]);
 
 export function KocBookings() {
-  const { data, who } = useKoc();
+  const { view: data, who } = useKoc();
   const [filter, setFilter] = useState<"open" | "budget" | "done" | "all">("open");
   const [adding, setAdding] = useState(false);
   const canManage = !who.readOnly && who.perms.has(KOC_MANAGE);
@@ -127,25 +128,28 @@ export function KocBookings() {
       {adding ? <BookingForm onDone={() => setAdding(false)} /> : null}
 
       <section className="c-card" aria-label="Danh sách booking">
-        <div className="c-cb flex flex-wrap gap-1.5" role="group" aria-label="Lọc booking">
-          {(
-            [
-              ["open", "Đang chạy"],
-              ["budget", "Chờ duyệt ngân sách"],
-              ["done", "Đã xong, đã hủy"],
-              ["all", "Tất cả"],
-            ] as const
-          ).map(([k, l]) => (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={filter === k}
-              className={`c-pill ${filter === k ? "is-info" : "is-n"}`}
-              onClick={() => setFilter(k)}
-            >
-              {l}
-            </button>
-          ))}
+        <div className="c-cb flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc booking">
+            {(
+              [
+                ["open", "Đang chạy"],
+                ["budget", "Chờ duyệt ngân sách"],
+                ["done", "Đã xong, đã hủy"],
+                ["all", "Tất cả"],
+              ] as const
+            ).map(([k, l]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={filter === k}
+                className={`c-pill ${filter === k ? "is-info" : "is-n"}`}
+                onClick={() => setFilter(k)}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+          <OwnerFilter className="ml-auto" />
         </div>
         <BookingList bookings={rows} showCreator />
       </section>
@@ -189,7 +193,7 @@ export function BookingList({ bookings, showCreator }: { bookings: Booking[]; sh
                   {views ? `${formatFollowers(views)} lượt xem` : "Chưa có bài"}
                 </span>
               </span>
-              <span className="tabular basis-24 text-right">{formatMoneyShort(b.fee)}</span>
+              <span className="tabular basis-28 text-right">{formatMoney(b.fee)}</span>
               <span className={`c-pill ${BOOKING_TONE[b.status]}`}>{BOOKING_LABEL[b.status]}</span>
               <button
                 type="button"

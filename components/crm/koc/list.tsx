@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { useToast } from "@/components/ui/toast";
-import { formatMoneyShort } from "@/lib/format";
+import { formatMoney, formatMoneyShort } from "@/lib/format";
 import { KOC_MANAGE, newCreatorId, nextCreatorId } from "@/lib/koc/actions";
 import {
   AUDIENCE_LABEL,
@@ -25,6 +25,7 @@ import type { AudienceMarket, CreatorKind, PartnerStatus, Platform } from "@/lib
 
 import { PageHead } from "../parts";
 import { useShell } from "../shell-context";
+import { OwnerFilter } from "./owner-filter";
 import { useKoc } from "./provider";
 
 // Danh sách KOL, KOC: ai đang hợp tác, khán giả ở đâu, kênh nào, mang về bao nhiêu lead, đơn, doanh thu.
@@ -37,17 +38,17 @@ const addDays = (ymd: string, n: number) => {
 };
 
 export function KocList() {
-  const { data, who, today, staffName } = useKoc();
+  const { data, view, owner, who, today, staffName } = useKoc();
   const [kind, setKind] = useState<CreatorKind | "all">("all");
   const [audience, setAudience] = useState<AudienceMarket | "all">("all");
   const [status, setStatus] = useState<PartnerStatus | "all">("all");
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
 
-  const total = useMemo(() => creatorStats(data, null), [data]);
+  const total = useMemo(() => creatorStats(view, null), [view]);
   const since30 = addDays(today, -30).slice(0, 10);
-  const recent = useMemo(() => creatorStats(data, null, since30), [data, since30]);
-  const soon = data.bookings.filter(
+  const recent = useMemo(() => creatorStats(view, null, since30), [view, since30]);
+  const soon = view.bookings.filter(
     (b) =>
       b.status !== "cancelled" &&
       b.postAt >= addDays(today, 0) &&
@@ -56,7 +57,7 @@ export function KocList() {
   ).length;
 
   const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase();
-  const rows = data.creators.filter(
+  const rows = view.creators.filter(
     (c) =>
       (kind === "all" || c.kind === kind) &&
       (audience === "all" || c.audience === audience) &&
@@ -81,7 +82,7 @@ export function KocList() {
         <div className="c-kpis">
           <div>
             <span className="c-lbl">Đang hợp tác</span>
-            <strong>{data.creators.filter((c) => c.status === "active").length}</strong>
+            <strong>{view.creators.filter((c) => c.status === "active").length}</strong>
           </div>
           <div>
             <span className="c-lbl">Bài sắp đăng 7 ngày tới</span>
@@ -93,7 +94,7 @@ export function KocList() {
           </div>
           <div>
             <span className="c-lbl">Còn phải trả</span>
-            <strong>{formatMoneyShort(total.owed)}</strong>
+            <strong>{formatMoney(total.owed)}</strong>
           </div>
         </div>
       </section>
@@ -148,9 +149,16 @@ export function KocList() {
               </option>
             ))}
           </select>
+          <OwnerFilter />
         </div>
         <p className="c-lbl mx-4 mb-1 mt-0">
-          {rows.length} người, chỉ số tính trên lead và đơn có mã giới thiệu của từng người
+          {rows.length} người
+          {owner === "all"
+            ? ""
+            : owner === "none"
+              ? " chưa giao người phụ trách"
+              : ` do ${staffName(owner)} phụ trách`}
+          , chỉ số tính trên lead và đơn có mã giới thiệu của từng người
         </p>
         {rows.length ? (
           <div className="c-tw">

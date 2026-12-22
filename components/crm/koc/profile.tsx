@@ -457,7 +457,7 @@ function Payments({ creatorId }: { creatorId: string }) {
                 </span>
               </span>
               <span className="text-right tabular">
-                {formatMoneyShort(p.amount)}
+                {formatMoney(p.amount)}
                 <span className="c-lbl block">{formatDate(p.paidAt)}</span>
               </span>
             </li>

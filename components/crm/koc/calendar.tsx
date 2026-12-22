@@ -7,6 +7,7 @@ import { BOOKING_FLOW, BOOKING_LABEL, BOOKING_TONE, FORMAT_LABEL } from "@/lib/k
 
 import { PageHead } from "../parts";
 import { PostTime } from "./bookings";
+import { OwnerFilter } from "./owner-filter";
 import { useKoc } from "./provider";
 
 // Lịch đăng của KOL, KOC trong 3 tuần tới (giờ VN, kèm giờ Hàn khi khán giả ở Hàn), kèm việc cần chuẩn bị: gửi
@@ -30,9 +31,9 @@ const dayLabel = (ymd: string, today: string) => {
 };
 
 export function KocCalendar() {
-  const { data, today, now } = useKoc();
+  const { data, view, owner, today, now } = useKoc();
   const from = Date.parse(`${today}T00:00:00+07:00`);
-  const items = data.bookings
+  const items = view.bookings
     .filter((b) => b.status !== "cancelled")
     .filter((b) => Date.parse(b.postAt) >= from - 3 * DAY_MS && Date.parse(b.postAt) < from + 21 * DAY_MS)
     .sort((a, b) => a.postAt.localeCompare(b.postAt));
@@ -65,7 +66,9 @@ export function KocCalendar() {
   return (
     <div className="c-stack">
       <section className="c-card">
-        <PageHead icon={CalendarDays} color="var(--obj-lead)" kicker="KOL, KOC" title="Lịch đăng" />
+        <PageHead icon={CalendarDays} color="var(--obj-lead)" kicker="KOL, KOC" title="Lịch đăng">
+          <OwnerFilter />
+        </PageHead>
         <p className="c-lbl mx-4 mb-3 mt-0">
           3 ngày trước đến 3 tuần tới, giờ Việt Nam; bài cho khán giả ở Hàn ghi thêm giờ Hàn.
         </p>
@@ -119,7 +122,11 @@ export function KocCalendar() {
         ))
       ) : (
         <section className="c-card">
-          <p className="c-empty">Chưa có bài nào trong 3 tuần tới. Đặt booking ở tab Booking để lên lịch.</p>
+          <p className="c-empty">
+            {owner === "all"
+              ? "Chưa có bài nào trong 3 tuần tới. Đặt booking ở tab Booking để lên lịch."
+              : "KOL, KOC của người phụ trách đang chọn chưa có bài nào trong 3 tuần tới. Chọn Mọi người phụ trách để xem cả showroom."}
+          </p>
         </section>
       )}
     </div>

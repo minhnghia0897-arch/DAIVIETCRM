@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { kocDenied, kocReducer, type KocAction, type KocWho } from "@/lib/koc/actions";
 import { kocSeed } from "@/lib/koc/data";
-import { creatorStats, nextStatus, suggestCode, tierOf } from "@/lib/koc/logic";
+import { creatorStats, nextStatus, ownedBy, suggestCode, tierOf } from "@/lib/koc/logic";
 
 const admin: KocWho = {
   perms: new Set(["marketing.manage", "payment.confirm"]),
@@ -53,6 +53,36 @@ describe("chỉ số KOL, KOC", () => {
     expect(tierOf(48_200)).toMatch(/^Micro/);
     expect(tierOf(520_000)).toMatch(/^Macro/);
     expect(suggestCode("Chị Hạnh Daegu", new Set(["CHIHANHD"]))).toBe("CHIHANHD2");
+  });
+});
+
+describe("lọc theo người phụ trách", () => {
+  it("giữ đúng KOL, KOC của người đó cùng booking, lead, tiền trả; các phần cộng lại bằng cả showroom", () => {
+    const d = kocSeed();
+    expect(ownedBy(d, "all")).toBe(d);
+    const parts = [...new Set(d.creators.map((c) => c.ownerId))].map((o) => ownedBy(d, o));
+    expect(parts.length).toBeGreaterThan(1);
+    for (const key of ["creators", "bookings", "samples", "leads", "payouts", "activity"] as const)
+      expect(parts.reduce((s, p) => s + p[key].length, 0)).toBe(d[key].length);
+    for (const p of parts) {
+      const ids = new Set(p.creators.map((c) => c.id));
+      expect(new Set(p.creators.map((c) => c.ownerId)).size).toBe(1);
+      expect([...p.bookings, ...p.leads, ...p.payouts].every((x) => ids.has(x.creatorId))).toBe(true);
+    }
+    const all = creatorStats(d, null);
+    const sum = parts.map((p) => creatorStats(p, null));
+    expect(sum.reduce((s, x) => s + x.revenue, 0)).toBe(all.revenue);
+    expect(sum.reduce((s, x) => s + x.cost, 0)).toBe(all.cost);
+  });
+
+  it("Chưa giao chỉ gồm người chưa có người phụ trách", () => {
+    const d = kocSeed();
+    expect(ownedBy(d, "none").creators).toHaveLength(0);
+    const first = d.creators[0]!;
+    const one = { ...d, creators: d.creators.map((c) => (c.id === first.id ? { ...c, ownerId: "" } : c)) };
+    const none = ownedBy(one, "none");
+    expect(none.creators.map((c) => c.id)).toEqual([first.id]);
+    expect(none.bookings.every((b) => b.creatorId === first.id)).toBe(true);
   });
 });
 

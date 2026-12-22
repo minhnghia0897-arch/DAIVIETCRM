@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useToast } from "@/components/ui/toast";
 import { browserClient } from "@/lib/db/browser";
 import { contractFileMime, kocDenied, kocReducer, type KocAction, type KocWho } from "@/lib/koc/actions";
+import { ownedBy, type OwnerFilter } from "@/lib/koc/logic";
 import type { ContractFile, KocData } from "@/lib/koc/types";
 
 import { useShell } from "../shell-context";
@@ -83,6 +84,11 @@ interface KocCtx {
   /** Tải, mở tệp hợp đồng ở bản thật (bucket riêng tư); null ở bản demo. */
   files: KocFiles | null;
   compare: KocCompareRow[] | null;
+  /** Người phụ trách đang lọc, giữ nguyên khi chuyển giữa các tab KOL, KOC. */
+  owner: OwnerFilter;
+  setOwner: (owner: OwnerFilter) => void;
+  /** Dữ liệu sau khi lọc người phụ trách: dùng cho danh sách, booking, lịch đăng, hiệu quả. */
+  view: KocData;
 }
 
 const Ctx = createContext<KocCtx | null>(null);
@@ -204,9 +210,15 @@ export function KocProvider({
     };
   }, [server, toast]);
 
+  const [owner, setOwner] = useState<OwnerFilter>("all");
+  const view = useMemo(() => ownedBy(data, owner), [data, owner]);
+
   const value = useMemo(
     () => ({
       data,
+      owner,
+      setOwner,
+      view,
       who,
       act,
       commit,
@@ -220,7 +232,23 @@ export function KocProvider({
       files,
       compare: compare ?? null,
     }),
-    [data, who, act, commit, can, staffName, staff, today, now, products, server, files, compare],
+    [
+      data,
+      owner,
+      view,
+      who,
+      act,
+      commit,
+      can,
+      staffName,
+      staff,
+      today,
+      now,
+      products,
+      server,
+      files,
+      compare,
+    ],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

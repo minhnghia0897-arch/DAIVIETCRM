@@ -31,12 +31,44 @@ test("danh sách lọc theo khán giả, hồ sơ có lead theo mã và tiền c
   await expect(page.getByRole("heading", { name: "Vợ chồng Ansan" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Lead và đơn có mã giới thiệu" })).toContainText("9 lead");
   // Phí 6tr đã trả, còn hoa hồng 3% trên 3 đơn hoàn tất.
-  await expect(page.getByRole("region", { name: "Thanh toán cho KOL, KOC" })).toContainText("6.291.000đ");
+  const pay = page.getByRole("region", { name: "Thanh toán cho KOL, KOC" });
+  await expect(pay).toContainText("6.291.000đ");
+  // Tiền đã trả hiện đủ số đồng, không rút gọn thành "6tr".
+  await expect(pay.locator("li").filter({ hasText: "Phí booking" })).toContainText("6.000.000đ");
   // Số điện thoại che, Owner bấm Hiện số mới thấy.
   const contact = page.getByRole("region", { name: "Liên hệ" });
   await expect(contact).toContainText("+82 10••••7731");
   await contact.getByRole("button", { name: "Hiện số" }).click();
   await expect(contact).toContainText("+821055517731");
+});
+
+test("lọc theo người phụ trách, giữ khi chuyển tab Booking, Lịch đăng, Hiệu quả", async ({ page }) => {
+  await as(page, "owner", "kol/");
+  const list = page.getByRole("region", { name: "Danh sách KOL, KOC" });
+  const owner = page.getByLabel("Người phụ trách");
+  await expect(owner.locator("option")).toHaveText([
+    "Mọi người phụ trách",
+    "Hà Owner (tôi), 2 người",
+    "Minh Sale admin, 6 người",
+  ]);
+  await owner.selectOption({ label: "Hà Owner (tôi), 2 người" });
+  await expect(list).toContainText("2 người do Hà Owner phụ trách");
+  await expect(list.getByRole("link", { name: "Mẹ Hiền Review" })).toBeVisible();
+  await expect(list.getByRole("link", { name: "Vợ chồng Ansan" })).toHaveCount(0);
+
+  const tabs = page.getByRole("navigation", { name: "KOL, KOC" });
+  await tabs.getByRole("link", { name: "Booking" }).click();
+  await expect(page.getByLabel("Người phụ trách")).toHaveValue("11111111-1111-4111-8111-000000000001");
+  await page.getByRole("button", { name: "Tất cả" }).click();
+  const bookings = page.getByRole("region", { name: "Danh sách booking" });
+  await expect(bookings).toContainText("Mẹ Hiền Review");
+  await expect(bookings).not.toContainText("Vợ chồng Ansan");
+
+  await tabs.getByRole("link", { name: "Hiệu quả" }).click();
+  const perf = page.getByRole("region", { name: "Hiệu quả từng người" });
+  await expect(perf).not.toContainText("Vợ chồng Ansan");
+  await page.getByLabel("Người phụ trách").selectOption({ label: "Mọi người phụ trách" });
+  await expect(perf.getByRole("link", { name: "Vợ chồng Ansan" })).toBeVisible();
 });
 
 test("booking đi trọn từ đề xuất tới thanh toán", async ({ page }) => {
