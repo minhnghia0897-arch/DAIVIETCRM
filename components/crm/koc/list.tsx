@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { useToast } from "@/components/ui/toast";
-import { formatMoneyShort } from "@/lib/format";
+import { formatMoney, formatMoneyShort } from "@/lib/format";
 import { KOC_MANAGE, newCreatorId, nextCreatorId } from "@/lib/koc/actions";
 import {
   AUDIENCE_LABEL,
@@ -94,7 +94,7 @@ export function KocList() {
           </div>
           <div>
             <span className="c-lbl">Còn phải trả</span>
-            <strong>{formatMoneyShort(total.owed)}</strong>
+            <strong>{formatMoney(total.owed)}</strong>
           </div>
         </div>
       </section>

@@ -31,7 +31,10 @@ test("danh sách lọc theo khán giả, hồ sơ có lead theo mã và tiền c
   await expect(page.getByRole("heading", { name: "Vợ chồng Ansan" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Lead và đơn có mã giới thiệu" })).toContainText("9 lead");
   // Phí 6tr đã trả, còn hoa hồng 3% trên 3 đơn hoàn tất.
-  await expect(page.getByRole("region", { name: "Thanh toán cho KOL, KOC" })).toContainText("6.291.000đ");
+  const pay = page.getByRole("region", { name: "Thanh toán cho KOL, KOC" });
+  await expect(pay).toContainText("6.291.000đ");
+  // Tiền đã trả hiện đủ số đồng, không rút gọn thành "6tr".
+  await expect(pay.locator("li").filter({ hasText: "Phí booking" })).toContainText("6.000.000đ");
   // Số điện thoại che, Owner bấm Hiện số mới thấy.
   const contact = page.getByRole("region", { name: "Liên hệ" });
   await expect(contact).toContainText("+82 10••••7731");

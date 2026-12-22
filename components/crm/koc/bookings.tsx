@@ -193,7 +193,7 @@ export function BookingList({ bookings, showCreator }: { bookings: Booking[]; sh
                   {views ? `${formatFollowers(views)} lượt xem` : "Chưa có bài"}
                 </span>
               </span>
-              <span className="tabular basis-24 text-right">{formatMoneyShort(b.fee)}</span>
+              <span className="tabular basis-28 text-right">{formatMoney(b.fee)}</span>
               <span className={`c-pill ${BOOKING_TONE[b.status]}`}>{BOOKING_LABEL[b.status]}</span>
               <button
                 type="button"
