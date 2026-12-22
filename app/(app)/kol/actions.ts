@@ -7,7 +7,13 @@ import { z } from "zod";
 
 import { requireAnyPermission, requireWritable } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/db/admin";
-import { CONTRACT_FILE_TYPES, KOC_MANAGE, KOC_VIEW, type KocAction } from "@/lib/koc/actions";
+import {
+  CONTRACT_FILE_EXT,
+  CONTRACT_FILE_TYPES,
+  KOC_MANAGE,
+  KOC_VIEW,
+  type KocAction,
+} from "@/lib/koc/actions";
 import { kocActionSchema, kocUploadSchema } from "@/lib/koc/schema";
 import { KOC_BUCKET, commitKoc, kocPhone, loadKocRaw } from "@/lib/koc/server";
 import type { ContractFile } from "@/lib/koc/types";
@@ -17,13 +23,6 @@ import type { ActionResult } from "../settings/types";
 // Khu KOL, KOC bản thật (migration 20261209000100_koc_live.sql). Mỗi thao tác: kiểm quyền người gọi, kiểm dữ liệu
 // (zod), kiểm luật trên dữ liệu mới nhất (kocDenied) rồi ghi một dòng nhật ký; database kiểm lại quyền, người phụ
 // trách và thứ tự. Thời điểm và người làm lấy ở server, không tin trình duyệt.
-
-const EXT: Record<string, string> = {
-  "application/pdf": "pdf",
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-};
 
 const done = (r: { ok: boolean; message: string }): ActionResult => {
   if (r.ok) revalidatePath("/kol", "layout");
@@ -57,6 +56,16 @@ export async function kocAct(input: unknown, okMessage?: string): Promise<Action
     audit.name = a.creator.name;
     audit.owner_id = a.creator.ownerId;
   }
+  if (a.type === "editCreator") {
+    // zod đã bỏ phoneMasked trình duyệt gửi; có số mới thì chuẩn hóa và che lại theo đầu số.
+    const e = a.creator;
+    const phone = e.phoneFull === undefined ? {} : kocPhone({ phoneFull: e.phoneFull, audience: e.audience });
+    if (typeof phone === "string") return { ok: false, message: phone };
+    a = { ...a, creator: { ...e, ...phone, trackingCode: e.trackingCode.trim().toUpperCase() } };
+    audit.name = e.name.trim();
+  }
+  if (a.type === "addLead") Object.assign(audit, { stage: a.lead.stage, amount: a.lead.orderValue });
+  if (a.type === "updateLead") Object.assign(audit, { stage: a.stage, amount: a.orderValue });
   if (a.type === "setOwner") audit.owner_id = a.ownerId;
   if (a.type === "recordPayout") Object.assign(audit, { amount: a.payout.amount, kind: a.payout.kind });
   if (a.type === "advanceBooking") audit.booking = a.id;
@@ -74,7 +83,7 @@ export async function prepareKocUpload(
   const user = await requireWritable(KOC_MANAGE);
   const p = kocUploadSchema.safeParse(input);
   if (!p.success) return { ok: false, message: p.error.issues[0]?.message ?? "Tệp chưa đúng." };
-  const ext = EXT[p.data.mime];
+  const ext = CONTRACT_FILE_EXT[p.data.mime];
   if (!ext || !CONTRACT_FILE_TYPES[p.data.mime])
     return { ok: false, message: "Chỉ nhận tệp PDF, ảnh JPG, PNG hoặc Word." };
   const { data } = await loadKocRaw(user.showroomId);
@@ -98,7 +107,10 @@ export async function attachKocFile(input: z.input<typeof attachSchema>): Promis
   if (!p.success) return { ok: false, message: p.error.issues[0]?.message ?? "Tệp chưa đúng." };
   const f = p.data;
   const prefix = `${user.showroomId}/${f.creatorId}/`;
-  if (!f.path.startsWith(prefix) || !/^[0-9a-f-]{36}\.(pdf|jpg|png|docx)$/.test(f.path.slice(prefix.length)))
+  if (
+    !f.path.startsWith(prefix) ||
+    !/^[0-9a-f-]{36}\.(pdf|jpg|png|docx|doc)$/.test(f.path.slice(prefix.length))
+  )
     return { ok: false, message: "Tệp chưa đúng." };
   const file: Omit<ContractFile, "id" | "uploadedAt" | "uploadedBy"> = {
     name: f.name,

@@ -59,6 +59,122 @@ test("đổi người phụ trách, lưu lại sau khi tải lại", async ({ pa
   await expect(page.getByRole("region", { name: "Dòng hoạt động" })).toContainText("Đổi người phụ trách");
 });
 
+test("chưa có hợp đồng: tải file Word lên ngay, lưu ở kho tệp riêng tư", async ({ page }) => {
+  await loginMarketing(page);
+  await page.goto("/kol");
+  await page.getByRole("link", { name: NAME }).click();
+  const card = page.getByRole("region", { name: "Bảng giá và hợp đồng" });
+  const file = `hop-dong-${SUFFIX}.doc`;
+  // Word .doc cũ, máy báo loại tệp trống: CRM nhận theo đuôi tệp.
+  await card.getByLabel("Chọn file hợp đồng").setInputFiles({
+    name: file,
+    mimeType: "",
+    buffer: Buffer.from("word cu"),
+  });
+  const form = card.getByRole("form", { name: "Tạo hợp đồng" });
+  await expect(form.getByRole("group", { name: "File hợp đồng" })).toContainText(file);
+  await form.getByLabel("Số hợp đồng").fill(`HĐ-KOC-${SUFFIX}`);
+  await form.getByLabel("Hoa hồng (%)").fill("5");
+  await form.getByRole("button", { name: "Lưu hợp đồng và tải file" }).click();
+
+  const files = card.getByRole("group", { name: "Tệp hợp đồng" });
+  await expect(files.getByRole("button", { name: file, exact: true })).toBeVisible();
+  await expect(files).toContainText("Hợp đồng chính, Word");
+  // Tải lại vẫn còn: hợp đồng và tệp đã lưu ở server.
+  await page.reload();
+  await expect(files.getByRole("button", { name: file, exact: true })).toBeVisible();
+  await expect(card).toContainText("5%");
+});
+
+test("sửa thông tin: thêm kênh có link, ghi chú có link mở tab mới, giữ số cũ", async ({ page }) => {
+  await loginMarketing(page);
+  await page.goto("/kol");
+  await page.getByRole("link", { name: NAME }).click();
+  await page.getByRole("button", { name: "Sửa thông tin" }).click();
+  const form = page.getByRole("form", { name: "Sửa thông tin KOL, KOC" });
+  await form.getByRole("button", { name: "Thêm kênh" }).click();
+  await form.getByLabel("Tài khoản").nth(1).fill("Tún Ghế Massage");
+  await form.getByLabel("Link kênh").nth(1).fill("https://www.facebook.com/tunghe");
+  await form.getByLabel("Người theo dõi").nth(1).fill("1.200");
+  await form.getByLabel("Quản lý, agency (trống nếu làm trực tiếp)").fill("Công ty A");
+  await form
+    .getByLabel(/^Ghi chú/)
+    .fill("Video: https://www.tiktok.com/@tunghemassage/video/7721900000000000000.");
+  await form.getByRole("button", { name: "Lưu thông tin" }).click();
+  await expect(page.getByRole("status")).toContainText("Đã lưu thông tin");
+
+  await page.reload();
+  const channels = page.getByRole("region", { name: "Kênh mạng xã hội" });
+  // Tên tài khoản @… thì CRM tự tạo link; kênh có link riêng thì dùng link đó. Đều mở tab mới.
+  const tiktok = channels.getByRole("link", { name: "@koc.thu" });
+  await expect(tiktok).toHaveAttribute("href", "https://www.tiktok.com/@koc.thu");
+  await expect(tiktok).toHaveAttribute("target", "_blank");
+  await expect(channels.getByRole("link", { name: "Tún Ghế Massage" })).toHaveAttribute(
+    "href",
+    "https://www.facebook.com/tunghe",
+  );
+  const contact = page.getByRole("region", { name: "Liên hệ" });
+  const video = contact.getByRole("link", { name: /tiktok\.com\/@tunghemassage\/video/ });
+  await expect(video).toHaveAttribute(
+    "href",
+    "https://www.tiktok.com/@tunghemassage/video/7721900000000000000",
+  );
+  await expect(video).toHaveAttribute("target", "_blank");
+  await expect(contact).toContainText("Công ty A");
+  // Marketing không xem được số nên không sửa số: số cũ vẫn giữ.
+  await expect(contact).toContainText("091•••678");
+  await expect(page.getByRole("region", { name: "Dòng hoạt động" })).toContainText(
+    "Sửa thông tin: kênh, quản lý, agency, ghi chú",
+  );
+});
+
+test("ghi đơn nhập tay: tiền KOL nhận = hoa hồng × giá trước VAT, cọc rồi chốt, xóa đơn", async ({
+  page,
+}) => {
+  await loginMarketing(page);
+  await page.goto("/kol");
+  await page.getByRole("link", { name: NAME }).click();
+  const sec = page.getByRole("region", { name: "Lead và đơn có mã giới thiệu" });
+  await sec.getByRole("button", { name: "Ghi đơn nhập tay" }).click();
+  const form = sec.getByRole("form", { name: "Ghi đơn nhập tay" });
+  await form.getByLabel("Khách (tên gọi, không ghi số)").fill("Chị Lan, Quận 7");
+  await form.getByLabel("Mã đơn (nếu có)").fill(`Q4-2612-${SUFFIX}`);
+  await form.getByLabel("Giai đoạn").selectOption({ label: "Đã đặt cọc" });
+  await form.getByLabel("Giá bán (đồng, đã gồm VAT)").fill("35590000");
+  await expect(form.getByLabel("Giá bán (đồng, đã gồm VAT)")).toHaveValue("35.590.000");
+  // VAT mặc định 8%, hoa hồng gợi ý theo hợp đồng 5%; sửa tay thành 10%.
+  await expect(form.getByLabel("VAT (%)")).toHaveValue("8");
+  await expect(form.getByLabel("Hoa hồng (%)")).toHaveValue("5");
+  await form.getByLabel("Hoa hồng (%)").fill("10");
+  await expect(form).toContainText("35.590.000đ ÷ 1,08 = 32.953.704đ");
+  await expect(form).toContainText("10% × 32.953.704đ = 3.295.370đ");
+  await form.getByRole("button", { name: "Lưu đơn" }).click();
+  await expect(page.getByRole("status")).toContainText("Đã ghi đơn");
+
+  await page.reload();
+  await expect(sec).toContainText("Nhập tay");
+  await expect(sec).toContainText("Đã đặt cọc");
+  await expect(sec).toContainText("KOL nhận 10% khi chốt");
+  await sec.getByRole("button", { name: "Sửa đơn Chị Lan, Quận 7" }).click();
+  const edit = sec.getByRole("form", { name: "Sửa đơn Chị Lan, Quận 7" });
+  await edit.getByLabel("Giai đoạn").selectOption({ label: "Chốt đơn" });
+  await edit.getByRole("button", { name: "Lưu", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Đã sửa đơn nhập tay");
+  await page.reload();
+  await expect(sec).toContainText("Chốt đơn");
+  await expect(sec).toContainText("KOL nhận 10%: 3.295.370đ");
+  const months = sec.getByRole("group", { name: "Tiền KOL nhận theo tháng ghi nhận" });
+  await expect(months).toContainText("32.953.704đ");
+  await expect(months).toContainText("3.295.370đ");
+  await expect(page.getByText("Đơn hoàn tất", { exact: true }).locator("..")).toContainText("1");
+
+  await sec.getByRole("button", { name: "Xóa đơn Chị Lan, Quận 7" }).click();
+  await sec.getByRole("button", { name: "Xóa đơn", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Đã xóa đơn nhập tay");
+  await page.reload();
+  await expect(sec).toContainText("Chưa có lead, đơn nào");
+});
+
 test("Owner thấy số đầy đủ; xóa hồ sơ thêm nhầm", async ({ page }) => {
   await login(page, USERS.owner);
   await page.goto("/kol");

@@ -22,6 +22,7 @@ import {
 import type { Booking, ContentFormat, Platform } from "@/lib/koc/types";
 
 import { PageHead, Steps } from "../parts";
+import { LinkText } from "./link-text";
 import { Field } from "./list";
 import { useKoc } from "./provider";
 
@@ -274,7 +275,11 @@ function BookingPanel({ booking: b }: { booking: Booking }) {
           </dd>
         </div>
       </dl>
-      {b.note ? <p className="m-0">Ghi chú: {b.note}</p> : null}
+      {b.note ? (
+        <p className="m-0">
+          Ghi chú: <LinkText text={b.note} />
+        </p>
+      ) : null}
 
       {b.posts.length ? (
         <div className="c-tw">

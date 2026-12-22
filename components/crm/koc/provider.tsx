@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { useToast } from "@/components/ui/toast";
 import { browserClient } from "@/lib/db/browser";
-import { kocDenied, kocReducer, type KocAction, type KocWho } from "@/lib/koc/actions";
+import { contractFileMime, kocDenied, kocReducer, type KocAction, type KocWho } from "@/lib/koc/actions";
 import type { ContractFile, KocData } from "@/lib/koc/types";
 
 import { useShell } from "../shell-context";
@@ -17,6 +17,8 @@ import { useShell } from "../shell-context";
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type KocInput = DistributiveOmit<KocAction, "actor" | "at">;
 type Act = (a: KocInput, ok?: string) => boolean;
+/** Như Act nhưng chờ server ghi xong: true khi đã lưu thật (bản demo: ngay khi đổi trên màn). */
+type Commit = (a: KocInput, ok?: string) => Promise<boolean>;
 type Result = { ok: true; message: string } | { ok: false; message: string };
 
 export interface KocStaff {
@@ -63,6 +65,8 @@ interface KocCtx {
   data: KocData;
   who: KocWho;
   act: Act;
+  /** Dùng khi bước sau cần dữ liệu đã lưu ở server, ví dụ tạo hợp đồng rồi tải tệp lên. */
+  commit: Commit;
   /** Kiểm trước một thao tác để ẩn nút không được dùng (DESIGN.md 2, điều 4). */
   can: (a: KocInput) => boolean;
   staffName: (id: string) => string;
@@ -118,36 +122,39 @@ export function KocProvider({
   }, [data]);
   const who = useMemo<KocWho>(() => ({ perms, isOwner, readOnly }), [perms, isOwner, readOnly]);
 
-  const act = useCallback<Act>(
-    (partial, ok) => {
+  // Đổi ngay trên màn rồi gửi server; `saved` xong khi server ghi xong (hoặc từ chối).
+  const run = useCallback(
+    (partial: KocInput, ok?: string): Promise<boolean> | null => {
       const a = { ...partial, actor: userId, at: new Date().toISOString() } as KocAction;
       const why = kocDenied(latest.current, a, who);
       if (why) {
         toast(why, "err");
-        return false;
+        return null;
       }
       const next = kocReducer(latest.current, a);
       latest.current = next;
       setState((s) => ({ ...s, data: next }));
       if (!server) {
         if (ok) toast(ok, "ok");
-        return true;
+        return Promise.resolve(true);
       }
-      void server
+      return server
         .act(partial, ok)
         .catch(() => ({ ok: false, message: "Chưa lưu được, kiểm tra mạng rồi thử lại." }) as Result)
         .then((r) => {
           if (r.ok) {
             if (ok) toast(r.message, "ok");
-            return;
+            return true;
           }
           toast(r.message, "err");
           router.refresh();
+          return false;
         });
-      return true;
     },
     [who, userId, toast, server, router],
   );
+  const act = useCallback<Act>((partial, ok) => run(partial, ok) !== null, [run]);
+  const commit = useCallback<Commit>((partial, ok) => run(partial, ok) ?? Promise.resolve(false), [run]);
   const can = useCallback(
     (partial: KocInput) => kocDenied(data, { ...partial, actor: userId, at: "" } as KocAction, who) === null,
     [data, who, userId],
@@ -161,7 +168,8 @@ export function KocProvider({
     if (!server) return null;
     return {
       async upload(creatorId, kind, file) {
-        const meta = { creatorId, kind, name: file.name, mime: file.type, size: file.size };
+        const mime = contractFileMime(file.name, file.type);
+        const meta = { creatorId, kind, name: file.name, mime, size: file.size };
         const prep = await server.prepareUpload(meta);
         if (!prep.ok) {
           toast(prep.message, "err");
@@ -170,7 +178,7 @@ export function KocProvider({
         const sb = browserClient();
         const up = sb
           ? await sb.storage.from("koc-contracts").uploadToSignedUrl(prep.path, prep.token, file, {
-              contentType: file.type,
+              contentType: mime,
             })
           : { error: new Error("no client") };
         if (up.error) {
@@ -201,6 +209,7 @@ export function KocProvider({
       data,
       who,
       act,
+      commit,
       can,
       staffName,
       staff,
@@ -211,7 +220,7 @@ export function KocProvider({
       files,
       compare: compare ?? null,
     }),
-    [data, who, act, can, staffName, staff, today, now, products, server, files, compare],
+    [data, who, act, commit, can, staffName, staff, today, now, products, server, files, compare],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

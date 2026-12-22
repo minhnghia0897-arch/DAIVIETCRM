@@ -172,6 +172,79 @@ test("tải tệp hợp đồng lên hồ sơ, gỡ tệp; tạo hợp đồng c
   await expect(page.getByRole("link", { name: "hop-dong-seoul.pdf", exact: true })).toBeVisible();
 });
 
+test("chưa có hợp đồng: tải file Word ngay ở thẻ, điền hoa hồng rồi lưu", async ({ page }) => {
+  await as(page, "marketing", "kol/koc-ngoc/");
+  const card = page.getByRole("region", { name: "Bảng giá và hợp đồng" });
+  await expect(card).toContainText("Chưa ký hợp đồng.");
+  // Máy chưa cài Word báo loại tệp trống: nhận theo đuôi tệp.
+  await card.getByLabel("Chọn file hợp đồng").setInputFiles({
+    name: "hop-dong-ngoc.docx",
+    mimeType: "",
+    buffer: Buffer.from("PK word"),
+  });
+  const form = card.getByRole("form", { name: "Tạo hợp đồng" });
+  await expect(form.getByRole("group", { name: "File hợp đồng" })).toContainText("hop-dong-ngoc.docx");
+  await expect(form.getByRole("group", { name: "File hợp đồng" })).toContainText("Hợp đồng chính, Word");
+  await expect(form.getByLabel("Trạng thái")).toHaveValue("signed");
+  await form.getByLabel("Số hợp đồng").fill("HĐ-KOC-2612-07");
+  await form.getByLabel("Hoa hồng (%)").fill("4");
+  await form.getByRole("button", { name: "Lưu hợp đồng và tải file" }).click();
+
+  const files = card.getByRole("group", { name: "Tệp hợp đồng" });
+  await expect(files.getByRole("link", { name: "hop-dong-ngoc.docx", exact: true })).toBeVisible();
+  await expect(files).toContainText("Hợp đồng chính, Word");
+  await expect(card).toContainText("4%");
+
+  // Tệp sai loại bị chặn ngay khi chọn.
+  await page.goto("kol/kol-seoul/");
+  await page
+    .getByRole("region", { name: "Bảng giá và hợp đồng" })
+    .getByLabel("Chọn file hợp đồng")
+    .setInputFiles({ name: "anh.gif", mimeType: "image/gif", buffer: Buffer.from("GIF89a") });
+  await expect(toast(page)).toContainText("Chỉ nhận tệp PDF, Word");
+  await expect(page.getByRole("form", { name: "Tạo hợp đồng" })).toHaveCount(0);
+});
+
+test("sửa thông tin, link kênh bấm mở tab mới, ghi đơn nhập tay", async ({ page }) => {
+  await as(page, "marketing", "kol/koc-ngoc/");
+  const channels = page.getByRole("region", { name: "Kênh mạng xã hội" });
+  await expect(channels.getByRole("link", { name: "@ngocgiadinhnho" }).first()).toHaveAttribute(
+    "target",
+    "_blank",
+  );
+
+  await page.getByRole("button", { name: "Sửa thông tin" }).click();
+  const form = page.getByRole("form", { name: "Sửa thông tin KOL, KOC" });
+  await form.getByLabel("Tên thật").fill("Nguyễn Thị Ngọc");
+  await form.getByLabel(/^Ghi chú/).fill("Bài mẫu: https://www.tiktok.com/@ngocgiadinhnho/video/1");
+  await form.getByRole("button", { name: "Lưu thông tin" }).click();
+  await expect(toast(page)).toContainText("Đã lưu thông tin");
+  const contact = page.getByRole("region", { name: "Liên hệ" });
+  await expect(contact).toContainText("Nguyễn Thị Ngọc");
+  await expect(contact.getByRole("link", { name: /video\/1$/ })).toHaveAttribute("target", "_blank");
+
+  const sec = page.getByRole("region", { name: "Lead và đơn có mã giới thiệu" });
+  await sec.getByRole("button", { name: "Ghi đơn nhập tay" }).click();
+  const order = sec.getByRole("form", { name: "Ghi đơn nhập tay" });
+  await order.getByLabel("Khách (tên gọi, không ghi số)").fill("Anh Tùng 0901234567");
+  await order.getByLabel("Giá bán (đồng, đã gồm VAT)").fill("35590000");
+  // Chưa có hợp đồng nên hoa hồng để trống, người ghi tự nhập.
+  await expect(order.getByLabel("Hoa hồng (%)")).toHaveValue("");
+  await order.getByLabel("Hoa hồng (%)").fill("10");
+  await expect(order).toContainText("10% × 32.953.704đ = 3.295.370đ");
+  await order.getByRole("button", { name: "Lưu đơn" }).click();
+  await expect(toast(page)).toContainText("Không ghi số điện thoại");
+  await order.getByLabel("Khách (tên gọi, không ghi số)").fill("Anh Tùng, Thủ Đức");
+  await order.getByRole("button", { name: "Lưu đơn" }).click();
+  await expect(toast(page)).toContainText("Đã ghi đơn");
+  await expect(sec).toContainText("Anh Tùng, Thủ Đức");
+  await expect(sec).toContainText("35.590.000");
+  await expect(sec).toContainText("KOL nhận 10%: 3.295.370đ");
+  await expect(page.getByRole("region", { name: "Dòng hoạt động" })).toContainText(
+    "Ghi đơn nhập tay: Anh Tùng, Thủ Đức, Chốt đơn, 35.590.000đ, hoa hồng 10% trên giá trước VAT 8%",
+  );
+});
+
 test("telesale không thấy menu Marketing, KOL, KOC", async ({ page }) => {
   await as(page, "telesale", "home/");
   const nav = page.getByRole("navigation", { name: "Ứng dụng" });

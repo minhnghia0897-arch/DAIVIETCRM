@@ -157,6 +157,17 @@ export interface AttributedLead {
   stage: "new" | "contacted" | "quoted" | "deposit" | "won" | "lost";
   /** Giá trị đơn (đồng) khi đã cọc hoặc hoàn tất. */
   orderValue: number;
+  /** Nhân viên ghi tay trên hồ sơ KOL, KOC (lead, đơn của CRM chưa tự quy về mã giới thiệu). */
+  manual?: boolean;
+  /** Mã đơn trên CRM hoặc sàn, để đối chiếu và không ghi trùng một đơn hai lần. */
+  orderCode?: string;
+  note?: string;
+  recordedBy?: string;
+  /** Đơn ghi tay: VAT (%) đã gồm trong giá trị đơn; hoa hồng tính trên giá trước VAT. Không có thì coi giá đã là giá
+   * trước VAT. */
+  vatRate?: number;
+  /** Đơn ghi tay: hoa hồng (%) nhập tay cho đơn này; không có thì theo booking, rồi theo hợp đồng. */
+  commissionRate?: number;
 }
 
 export interface Payout {

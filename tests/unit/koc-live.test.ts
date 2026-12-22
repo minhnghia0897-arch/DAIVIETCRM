@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { kocDenied, kocReducer, nextCreatorId, type KocAction, type KocWho } from "@/lib/koc/actions";
+import {
+  contractFileMime,
+  kocDenied,
+  kocReducer,
+  newCreatorId,
+  nextCreatorId,
+  type KocAction,
+  type KocWho,
+} from "@/lib/koc/actions";
 import { kocSeed } from "@/lib/koc/data";
 import { emptyKoc, eventPayload, replayKoc, type KocEventRow } from "@/lib/koc/replay";
 import { kocActionSchema } from "@/lib/koc/schema";
@@ -185,5 +193,99 @@ describe("kiểm dữ liệu gửi từ trình duyệt", () => {
         payout: { creatorId: "kc-1", bookingId: null, kind: "fee", amount: -1, reference: "CK" },
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("loại tệp hợp đồng", () => {
+  it("nhận Word .doc, .docx kể cả khi trình duyệt báo loại tệp trống", () => {
+    const doc = "application/msword";
+    const docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    expect(contractFileMime("hop-dong.doc", "")).toBe(doc);
+    expect(contractFileMime("HOP DONG.DOCX", "")).toBe(docx);
+    expect(contractFileMime("hop-dong.docx", "application/octet-stream")).toBe(docx);
+    expect(contractFileMime("scan.PDF", "")).toBe("application/pdf");
+    expect(contractFileMime("anh.jpeg", "")).toBe("image/jpeg");
+    // Trình duyệt đã báo đúng loại thì giữ nguyên; đuôi lạ thì trả lại loại trình duyệt báo để bị chặn.
+    expect(contractFileMime("x.bin", "application/pdf")).toBe("application/pdf");
+    expect(contractFileMime("anh.gif", "image/gif")).toBe("image/gif");
+    expect(contractFileMime("khong-duoi", "")).toBe("");
+  });
+
+  it("tải được tệp .doc lên hợp đồng đã có", () => {
+    const at = "2026-12-22T03:00:00.000Z";
+    let data = kocReducer(emptyKoc(), {
+      type: "addCreator",
+      creator: creator("Word Cũ", "WORDCU"),
+      actor: OWNER,
+      at,
+    } as KocAction);
+    const id = data.creators[0]!.id;
+    data = kocReducer(data, {
+      type: "setContract",
+      id,
+      contract: {
+        code: "HĐ-KOC-2612-01",
+        status: "signed",
+        startsOn: "2026-12-22",
+        endsOn: "2027-06-22",
+        commissionRate: 5,
+        usageRightsMonths: 6,
+        exclusivity: null,
+      },
+      actor: OWNER,
+      at,
+    } as KocAction);
+    const add = {
+      type: "addContractFile",
+      id,
+      file: { name: "hop-dong.doc", kind: "contract", size: 2048, mime: "application/msword", url: null },
+      actor: OWNER,
+      at,
+    } as KocAction;
+    expect(kocDenied(data, add, marketing)).toBeNull();
+    expect(kocReducer(data, add).creators[0]!.contract!.files).toHaveLength(1);
+  });
+});
+
+describe("hai người thêm KOL, KOC cùng lúc", () => {
+  it("mỗi người mở đúng hồ sơ mình vừa thêm, kể cả sau khi dựng lại từ nhật ký", () => {
+    const a = newCreatorId(emptyKoc());
+    const b = newCreatorId(emptyKoc());
+    expect(a).toMatch(/^kc-[0-9a-f]{10}$/);
+    expect(a).not.toBe(b);
+    // Cả hai máy cùng thấy danh sách trống; server ghi lần lượt.
+    const rows: KocEventRow[] = [
+      {
+        seq: 1,
+        type: "addCreator",
+        payload: { id: b, creator: creator("Người B", "BBB") },
+        actor_id: OWNER,
+        created_at: "2026-12-22T03:00:00Z",
+      },
+      {
+        seq: 2,
+        type: "addCreator",
+        payload: { id: a, creator: creator("Người A", "AAA") },
+        actor_id: LAN,
+        created_at: "2026-12-22T03:00:01Z",
+      },
+    ];
+    const data = replayKoc(rows);
+    expect(data.creators.find((c) => c.id === a)?.name).toBe("Người A");
+    expect(data.creators.find((c) => c.id === b)?.name).toBe("Người B");
+    expect(
+      kocActionSchema.safeParse({ type: "addCreator", id: a, creator: creator("X", "XXX") }).success,
+    ).toBe(true);
+  });
+
+  it("không dùng lại mã hồ sơ đang có hay đã xóa", () => {
+    const at = "2026-12-22T03:00:00.000Z";
+    const add = (id: string, name: string, code: string) =>
+      ({ type: "addCreator", id, creator: creator(name, code), actor: OWNER, at }) as KocAction;
+    let data = kocReducer(emptyKoc(), add("kc-aaaaaaaaaa", "Một", "MOT"));
+    expect(kocDenied(data, add("kc-aaaaaaaaaa", "Hai", "HAI"), marketing)).toMatch(/đã có/);
+    data = kocReducer(data, { type: "removeCreator", id: "kc-aaaaaaaaaa", actor: OWNER, at } as KocAction);
+    expect(kocDenied(data, add("kc-aaaaaaaaaa", "Hai", "HAI"), marketing)).toMatch(/đã có/);
+    expect(kocDenied(data, add("kc-bbbbbbbbbb", "Hai", "HAI"), marketing)).toBeNull();
   });
 });
