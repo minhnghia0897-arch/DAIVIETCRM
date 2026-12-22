@@ -39,6 +39,35 @@ test("danh sách lọc theo khán giả, hồ sơ có lead theo mã và tiền c
   await expect(contact).toContainText("+821055517731");
 });
 
+test("lọc theo người phụ trách, giữ khi chuyển tab Booking, Lịch đăng, Hiệu quả", async ({ page }) => {
+  await as(page, "owner", "kol/");
+  const list = page.getByRole("region", { name: "Danh sách KOL, KOC" });
+  const owner = page.getByLabel("Người phụ trách");
+  await expect(owner.locator("option")).toHaveText([
+    "Mọi người phụ trách",
+    "Hà Owner (tôi), 2 người",
+    "Minh Sale admin, 6 người",
+  ]);
+  await owner.selectOption({ label: "Hà Owner (tôi), 2 người" });
+  await expect(list).toContainText("2 người do Hà Owner phụ trách");
+  await expect(list.getByRole("link", { name: "Mẹ Hiền Review" })).toBeVisible();
+  await expect(list.getByRole("link", { name: "Vợ chồng Ansan" })).toHaveCount(0);
+
+  const tabs = page.getByRole("navigation", { name: "KOL, KOC" });
+  await tabs.getByRole("link", { name: "Booking" }).click();
+  await expect(page.getByLabel("Người phụ trách")).toHaveValue("11111111-1111-4111-8111-000000000001");
+  await page.getByRole("button", { name: "Tất cả" }).click();
+  const bookings = page.getByRole("region", { name: "Danh sách booking" });
+  await expect(bookings).toContainText("Mẹ Hiền Review");
+  await expect(bookings).not.toContainText("Vợ chồng Ansan");
+
+  await tabs.getByRole("link", { name: "Hiệu quả" }).click();
+  const perf = page.getByRole("region", { name: "Hiệu quả từng người" });
+  await expect(perf).not.toContainText("Vợ chồng Ansan");
+  await page.getByLabel("Người phụ trách").selectOption({ label: "Mọi người phụ trách" });
+  await expect(perf.getByRole("link", { name: "Vợ chồng Ansan" })).toBeVisible();
+});
+
 test("booking đi trọn từ đề xuất tới thanh toán", async ({ page }) => {
   await as(page, "owner", "kol/bookings/");
   await page.getByRole("button", { name: "Đặt booking" }).click();

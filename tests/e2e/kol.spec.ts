@@ -59,6 +59,20 @@ test("đổi người phụ trách, lưu lại sau khi tải lại", async ({ pa
   await expect(page.getByRole("region", { name: "Dòng hoạt động" })).toContainText("Đổi người phụ trách");
 });
 
+test("lọc theo người phụ trách, giữ khi chuyển tab", async ({ page }) => {
+  await loginMarketing(page);
+  await page.goto("/kol");
+  const list = page.getByRole("region", { name: "Danh sách KOL, KOC" });
+  const owner = page.getByLabel("Người phụ trách");
+  const an = await owner.locator("option", { hasText: /^An, \d+ người$/ }).getAttribute("value");
+  expect(an).toBeTruthy();
+  await owner.selectOption(an!);
+  await expect(list).toContainText("do An phụ trách");
+  await expect(list.getByRole("link", { name: NAME })).toBeVisible();
+  await page.getByRole("navigation", { name: "KOL, KOC" }).getByRole("link", { name: "Lịch đăng" }).click();
+  await expect(page.getByLabel("Người phụ trách")).toHaveValue(an!);
+});
+
 test("chưa có hợp đồng: tải file Word lên ngay, lưu ở kho tệp riêng tư", async ({ page }) => {
   await loginMarketing(page);
   await page.goto("/kol");

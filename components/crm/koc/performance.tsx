@@ -8,6 +8,7 @@ import { formatMoneyShort } from "@/lib/format";
 import { KIND_LABEL, creatorStats, formatFollowers, formatRoas } from "@/lib/koc/logic";
 
 import { PageHead } from "../parts";
+import { OwnerFilter } from "./owner-filter";
 import { useKoc } from "./provider";
 
 // Hiệu quả KOL, KOC: chi phí (phí booking cộng hoa hồng), lượt xem, lead và đơn có mã giới thiệu, doanh thu, chi
@@ -22,7 +23,7 @@ const PERIODS = [
 const money = (v: number | null) => (v === null ? "Chưa có" : formatMoneyShort(v));
 
 export function KocPerformance() {
-  const { data, today, compare } = useKoc();
+  const { view: data, today, compare } = useKoc();
   const [period, setPeriod] = useState<(typeof PERIODS)[number]["key"]>("90");
   const days = PERIODS.find((p) => p.key === period)!.days;
   const since = days
@@ -38,18 +39,21 @@ export function KocPerformance() {
     <div className="c-stack">
       <section className="c-card">
         <PageHead icon={BarChart3} color="var(--obj-lead)" kicker="KOL, KOC" title="Hiệu quả" />
-        <div className="c-cb flex flex-wrap gap-1.5" role="group" aria-label="Khoảng thời gian">
-          {PERIODS.map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              aria-pressed={period === p.key}
-              className={`c-pill ${period === p.key ? "is-info" : "is-n"}`}
-              onClick={() => setPeriod(p.key)}
-            >
-              {p.label}
-            </button>
-          ))}
+        <div className="c-cb flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Khoảng thời gian">
+            {PERIODS.map((p) => (
+              <button
+                key={p.key}
+                type="button"
+                aria-pressed={period === p.key}
+                className={`c-pill ${period === p.key ? "is-info" : "is-n"}`}
+                onClick={() => setPeriod(p.key)}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <OwnerFilter className="ml-auto" />
         </div>
         <div className="c-kpis">
           <div>
