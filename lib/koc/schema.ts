@@ -169,6 +169,9 @@ export const kocActionSchema = z.discriminatedUnion("type", [
     }),
   }),
   z.object({ type: z.literal("removeContractFile"), id, fileId: z.string().regex(/^[a-z0-9-]{1,60}$/) }),
+  // Mã trình duyệt gửi chỉ để giữ chỗ; server thay bằng mã ngẫu nhiên của server trước khi ghi.
+  z.object({ type: z.literal("setPortal"), id, token: z.string().max(60) }),
+  z.object({ type: z.literal("revokePortal"), id }),
 ]);
 
 export type KocActionInput = z.infer<typeof kocActionSchema>;

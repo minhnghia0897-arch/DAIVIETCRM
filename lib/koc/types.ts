@@ -94,6 +94,20 @@ export interface Creator {
   note: string;
   rating: Rating | null;
   createdAt: string;
+  /** Link riêng để người này tự xem đơn, hoa hồng (trang /k/<mã>). Không có: chưa tạo lần nào. */
+  portal?: CreatorPortal | null;
+}
+
+export interface CreatorPortal {
+  /**
+   * Mã khó đoán trong link (43 ký tự). null: đã thu hồi. Chuỗi rỗng: có link nhưng người đang xem không được nhận mã
+   * (chỉ người quản lý KOL, KOC nhận được, lib/koc/server.ts kocForClient).
+   */
+  token: string | null;
+  /** Ngày tạo hoặc thu hồi gần nhất, yyyy-mm-dd theo giờ VN. */
+  since: string;
+  /** Số lần đã tạo link cho người này; bản demo dựng mã cố định theo số này (lib/koc/portal.ts). */
+  count: number;
 }
 
 export type BookingStatus =

@@ -29,6 +29,7 @@ import { EditCreator } from "./edit";
 import { LeadsSection } from "./leads";
 import { ExternalLink, LinkText } from "./link-text";
 import { Field } from "./list";
+import { PortalLinkCard } from "./portal-link";
 import { useKoc } from "./provider";
 
 // Hồ sơ một KOL, KOC: thông tin liên hệ, kênh, bảng giá, hợp đồng, booking, lead và đơn có mã giới thiệu, hàng
@@ -247,6 +248,7 @@ export function KocProfile({ id }: { id: string }) {
 
         <div className="c-stack">
           <Contact c={c} />
+          <PortalLinkCard c={c} />
           <section className="c-card" aria-label="Kênh mạng xã hội">
             <div className="c-ch">
               <h2>Kênh</h2>

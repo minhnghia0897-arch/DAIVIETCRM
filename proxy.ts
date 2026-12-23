@@ -36,6 +36,8 @@ export async function proxy(request: NextRequest) {
     path.startsWith("/join/") ||
     path.startsWith("/auth/") ||
     path.startsWith("/q/") ||
+    // Trang riêng của KOL, KOC tự xem đơn và hoa hồng (app/k): mở bằng mã khó đoán, không có tài khoản.
+    path.startsWith("/k/") ||
     // Landing page công khai và nơi nhận form của trang (app/lp, app/api/lp): khách chưa đăng nhập.
     path.startsWith("/lp/") ||
     path.startsWith("/api/lp/") ||

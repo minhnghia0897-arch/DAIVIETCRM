@@ -197,6 +197,89 @@ test("ghi đơn nhập tay: tiền KOL nhận = hoa hồng × giá trước VAT,
   await expect(sec).toContainText("Chưa có lead, đơn nào");
 });
 
+test("link riêng: KOL tự xem đơn, hoa hồng, không có ghi chú; tạo link mới, thu hồi", async ({
+  page,
+  browser,
+}) => {
+  await loginMarketing(page);
+  await page.goto("/kol");
+  await page.getByRole("link", { name: NAME }).click();
+  const sec = page.getByRole("region", { name: "Lead và đơn có mã giới thiệu" });
+  await sec.getByRole("button", { name: "Ghi đơn nhập tay" }).click();
+  const form = sec.getByRole("form", { name: "Ghi đơn nhập tay" });
+  await form.getByLabel("Khách (tên gọi, không ghi số)").fill("Anh Bảo, Bình Thạnh");
+  await form.getByLabel("Giai đoạn").selectOption({ label: "Chốt đơn" });
+  await form.getByLabel("Giá bán (đồng, đã gồm VAT)").fill("10800000");
+  await form.getByLabel("Hoa hồng (%)").fill("10");
+  await form.getByLabel(/^Ghi chú/).fill("Ghi chú nội bộ không cho KOL xem");
+  await form.getByRole("button", { name: "Lưu đơn" }).click();
+  await expect(page.getByRole("status")).toContainText("Đã ghi đơn");
+
+  const card = page.getByRole("region", { name: "Link tự theo dõi" });
+  await card.getByRole("button", { name: "Tạo link" }).click();
+  await expect(page.getByRole("status")).toContainText("Đã tạo link");
+  const link = card.getByRole("textbox", { name: `Link riêng của ${NAME}` });
+  await expect(link).toHaveValue(/\/k\/[A-Za-z0-9_-]{43}$/);
+  const first = await link.inputValue();
+  // Sau khi tải lại vẫn là link do server tạo.
+  await page.reload();
+  await expect(link).toHaveValue(first);
+  await expect(page.getByRole("region", { name: "Dòng hoạt động" })).toContainText(
+    "Tạo link riêng để tự theo dõi đơn, hoa hồng",
+  );
+
+  // Sale admin chỉ xem KOL, KOC: biết là đã có link, trang không chứa mã link.
+  const adminCtx = await browser.newContext();
+  const admin = await adminCtx.newPage();
+  await login(admin, USERS.saleAdmin);
+  await admin.goto("/kol");
+  await admin.getByRole("link", { name: NAME }).click();
+  await expect(admin.getByRole("region", { name: "Link tự theo dõi" })).toContainText("Đã có link từ ngày");
+  expect(await admin.content()).not.toContain(first.split("/k/")[1]);
+  await adminCtx.close();
+
+  // KOL mở link trên máy không đăng nhập.
+  const guest = await browser.newContext();
+  const kol = await guest.newPage();
+  await kol.goto(first);
+  await expect(kol.getByRole("heading", { name: `Xin chào ${NAME}` })).toBeVisible();
+  await expect(kol.getByRole("region", { name: /^Hoa hồng tháng/ })).toContainText("1.000.000đ");
+  const orders = kol.getByRole("region", { name: "Đơn có mã giới thiệu" });
+  await expect(orders).toContainText("Anh Bảo, Bình Thạnh");
+  await expect(orders).toContainText("10% × 10.000.000đ (trước VAT 8%)");
+  await expect(orders).toContainText("Hoa hồng 1.000.000đ");
+  await expect(kol.locator("body")).not.toContainText("Ghi chú nội bộ");
+  await expect(kol.locator("body")).not.toContainText("091");
+  await expect(kol.getByRole("region", { name: "Thanh toán" })).toContainText("Còn chờ thanh toán");
+
+  // Tạo link mới: link cũ không mở được nữa.
+  await card.getByRole("button", { name: "Tạo link mới" }).click();
+  await card.getByRole("button", { name: "Tạo link mới" }).click();
+  await expect(page.getByRole("status")).toContainText("Đã tạo link mới");
+  await expect(link).not.toHaveValue(first);
+  await expect(link).toHaveValue(/\/k\/[A-Za-z0-9_-]{43}$/);
+  const second = await link.inputValue();
+  await kol.reload();
+  await expect(kol.getByRole("heading", { name: "Link không còn dùng được" })).toBeVisible();
+  await kol.goto(second);
+  await expect(kol.getByRole("heading", { name: `Xin chào ${NAME}` })).toBeVisible();
+
+  // Thu hồi.
+  await card.getByRole("button", { name: "Thu hồi" }).click();
+  await card.getByRole("button", { name: "Thu hồi link" }).click();
+  await expect(page.getByRole("status")).toContainText("Đã thu hồi link");
+  await expect(card).toContainText("Link cũ đã thu hồi ngày");
+  await kol.reload();
+  await expect(kol.getByRole("heading", { name: "Link không còn dùng được" })).toBeVisible();
+  await guest.close();
+
+  // Xóa đơn thử để hồ sơ xóa được ở bước sau.
+  await sec.getByRole("button", { name: "Anh Bảo, Bình Thạnh" }).click();
+  await sec.getByRole("button", { name: "Xóa đơn Anh Bảo, Bình Thạnh" }).click();
+  await sec.getByRole("button", { name: "Xóa đơn", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Đã xóa đơn nhập tay");
+});
+
 test("Owner thấy số đầy đủ; xóa hồ sơ thêm nhầm", async ({ page }) => {
   await login(page, USERS.owner);
   await page.goto("/kol");

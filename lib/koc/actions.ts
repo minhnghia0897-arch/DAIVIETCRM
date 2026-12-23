@@ -1,6 +1,7 @@
 import { LEAD_STAGE_LABEL } from "@/lib/leads/labels";
 
 import { BUDGET_LIMIT, FORMAT_LABEL, STATUS_LABEL, nextStatus, stepBlocker } from "./logic";
+import { PORTAL_TOKEN } from "./portal";
 import type {
   AttributedLead,
   Booking,
@@ -100,7 +101,11 @@ export type KocAction =
       id: string;
       file: Omit<ContractFile, "id" | "uploadedAt" | "uploadedBy">;
     } & Meta)
-  | ({ type: "removeContractFile"; id: string; fileId: string } & Meta);
+  | ({ type: "removeContractFile"; id: string; fileId: string } & Meta)
+  /** Tạo (hoặc tạo lại) link riêng cho người này tự theo dõi đơn, hoa hồng. Bản thật: server thay mã trình duyệt gửi
+   * bằng mã ngẫu nhiên của server (app/(app)/kol/actions.ts). */
+  | ({ type: "setPortal"; id: string; token: string } & Meta)
+  | ({ type: "revokePortal"; id: string } & Meta);
 
 /** Tệp hợp đồng nhận: PDF, ảnh chụp, Word (.docx và .doc cũ); tối đa 10MB mỗi tệp. */
 export const CONTRACT_FILE_TYPES: Record<string, string> = {
@@ -364,6 +369,18 @@ export function kocDenied(data: KocData, a: KocAction, who: KocWho): string | nu
     }
     case "removeContractFile":
       return creator(a.id)?.contract?.files.some((f) => f.id === a.fileId) ? null : "Không tìm thấy tệp này.";
+    case "setPortal": {
+      if (!creator(a.id)) return "Không tìm thấy KOL, KOC này.";
+      if (!PORTAL_TOKEN.test(a.token)) return "Mã link chưa đúng, bấm tạo lại.";
+      return data.creators.some((c) => c.portal?.token === a.token) ? "Mã link bị trùng, bấm tạo lại." : null;
+    }
+    case "revokePortal": {
+      const c = creator(a.id);
+      if (!c) return "Không tìm thấy KOL, KOC này.";
+      return c.portal?.token !== null && c.portal?.token !== undefined
+        ? null
+        : "Người này chưa có link để thu hồi.";
+    }
   }
 }
 
@@ -641,6 +658,27 @@ export function kocReducer(data: KocData, a: KocAction): KocData {
       };
       const label = a.status === "returned" ? "Đã thu hồi" : a.status === "gifted" ? "Tặng luôn" : "Đang giữ";
       return log(next, s.creatorId, a, `Hàng mẫu ${s.product}: ${label}`);
+    }
+    case "setPortal": {
+      const prev = data.creators.find((c) => c.id === a.id)?.portal;
+      const portal = { token: a.token, since: vnDay(a.at), count: (prev?.count ?? 0) + 1 };
+      return log(
+        { ...data, creators: data.creators.map((c) => (c.id === a.id ? { ...c, portal } : c)) },
+        a.id,
+        a,
+        prev?.token !== null && prev?.token !== undefined
+          ? "Tạo link theo dõi mới, link cũ không mở được nữa"
+          : "Tạo link riêng để tự theo dõi đơn, hoa hồng",
+      );
+    }
+    case "revokePortal": {
+      const next = {
+        ...data,
+        creators: data.creators.map((c) =>
+          c.id === a.id && c.portal ? { ...c, portal: { ...c.portal, token: null, since: vnDay(a.at) } } : c,
+        ),
+      };
+      return log(next, a.id, a, "Thu hồi link theo dõi");
     }
     case "recordPayout": {
       const p: Payout = {

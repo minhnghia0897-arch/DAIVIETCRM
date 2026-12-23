@@ -1,6 +1,6 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -69,6 +69,9 @@ export async function kocAct(input: unknown, okMessage?: string): Promise<Action
   if (a.type === "setOwner") audit.owner_id = a.ownerId;
   if (a.type === "recordPayout") Object.assign(audit, { amount: a.payout.amount, kind: a.payout.kind });
   if (a.type === "advanceBooking") audit.booking = a.id;
+  // Mã link riêng của KOL, KOC: luôn do server tạo (32 byte ngẫu nhiên), không dùng mã trình duyệt gửi. Không ghi mã
+  // vào nhật ký kiểm toán.
+  if (a.type === "setPortal") a = { ...a, token: randomBytes(32).toString("base64url") };
   if ("id" in a && typeof a.id === "string") audit.id = a.id;
 
   const message = typeof okMessage === "string" && okMessage.length <= 200 ? okMessage : "Đã lưu";

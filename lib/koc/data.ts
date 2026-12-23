@@ -1,3 +1,4 @@
+import { demoPortalToken } from "./portal";
 import type { AttributedLead, KocData } from "./types";
 
 // Dữ liệu giả cho màn KOL, KOC (bản demo). Tên, kênh, số điện thoại đều là giả. Ngày theo đồng hồ mô phỏng của
@@ -110,6 +111,8 @@ export function kocSeed(): KocData {
           at: "2026-09-30",
         },
         createdAt: "2026-08-20",
+        // Đã có link riêng tự theo dõi đơn, hoa hồng (trang app/k/[token]/page.demo.tsx).
+        portal: { token: demoPortalToken("koc-ansan", 1), since: "2026-09-20", count: 1 },
       },
       {
         id: "koc-hanh",

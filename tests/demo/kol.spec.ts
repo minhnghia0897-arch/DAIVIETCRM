@@ -290,3 +290,40 @@ test("telesale không thấy menu Marketing, KOL, KOC", async ({ page }) => {
   await page.goto("kol/");
   await expect(page.getByRole("heading", { name: "Chưa được cấp quyền" })).toBeVisible();
 });
+
+test("link riêng cho KOL tự theo dõi đơn, hoa hồng", async ({ page, context }) => {
+  await as(page, "owner", "kol/koc-hanh/");
+  const card = page.getByRole("region", { name: "Link tự theo dõi" });
+  await expect(card).toContainText("không cần đăng nhập");
+  await card.getByRole("button", { name: "Tạo link" }).click();
+  await expect(toast(page)).toContainText("Đã tạo link");
+  const link = card.getByRole("textbox", { name: "Link riêng của Chị Hạnh Daegu" });
+  await expect(link).toHaveValue(/\/DAIVIETCRM\/k\/demo-koc-hanh-1/);
+  await expect(card.getByRole("link", { name: "Mở thử" })).toHaveAttribute("target", "_blank");
+  await card.getByRole("button", { name: "Tạo link mới" }).click();
+  await card.getByRole("button", { name: "Tạo link mới" }).click();
+  await expect(link).toHaveValue(/demo-koc-hanh-2/);
+  await card.getByRole("button", { name: "Thu hồi" }).click();
+  await card.getByRole("button", { name: "Thu hồi link" }).click();
+  await expect(card).toContainText("Link cũ đã thu hồi ngày");
+  await expect(page.getByRole("region", { name: "Dòng hoạt động" })).toContainText("Thu hồi link theo dõi");
+
+  // Trang của KOL: mở không cần đăng nhập, xem theo tháng, không có ghi chú nội bộ.
+  await page.goto("kol/koc-ansan/");
+  const href = await page
+    .getByRole("region", { name: "Link tự theo dõi" })
+    .getByRole("link", { name: "Mở thử" })
+    .getAttribute("href");
+  const kol = await context.newPage();
+  await kol.goto(href!);
+  await expect(kol.getByRole("heading", { name: "Xin chào Vợ chồng Ansan" })).toBeVisible();
+  await expect(kol.getByRole("region", { name: "Hoa hồng tháng 10/2026" })).toContainText("0đ");
+  await kol.getByLabel("Xem theo").selectOption({ label: "Tháng 09/2026" });
+  const tiles = kol.getByRole("region", { name: "Hoa hồng tháng 09/2026" });
+  await expect(tiles).toContainText("6.291.000đ");
+  await expect(tiles).toContainText("3 đơn chốt");
+  await expect(tiles).toContainText("1.497.000đ");
+  await expect(kol.getByRole("region", { name: "Đơn có mã giới thiệu" })).toContainText("3% × 79.900.000đ");
+  await expect(kol.getByRole("region", { name: "Thanh toán" })).toContainText("6.291.000đ");
+  await expect(kol.locator("body")).not.toContainText("+8210");
+});
