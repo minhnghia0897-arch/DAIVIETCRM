@@ -5,7 +5,8 @@ import { createAdminClient } from "@/lib/db/admin";
 import type { Json } from "@/lib/db/types";
 import { maskPhone, normalizePhone } from "@/lib/phone";
 
-import { kocDenied, type KocAction, type KocWho } from "./actions";
+import { KOC_MANAGE, kocDenied, type KocAction, type KocWho } from "./actions";
+import { PORTAL_TOKEN } from "./portal";
 import { eventPayload, replayKoc, type KocEventRow } from "./replay";
 import type { Creator, KocData } from "./types";
 
@@ -35,10 +36,43 @@ export async function loadKocRaw(showroomId: string): Promise<{ data: KocData; s
   return { data: replayKoc(list), seq: list.length ? Number(list[list.length - 1].seq) : 0 };
 }
 
-/** Dữ liệu gửi xuống trình duyệt: số đầy đủ chỉ cho người có quyền xem số (CLAUDE.md mục 5). */
+/**
+ * Dữ liệu gửi xuống trình duyệt: số đầy đủ chỉ cho người có quyền xem số (CLAUDE.md mục 5); mã link riêng của KOL,
+ * KOC chỉ cho người quản lý KOL, KOC (người chỉ xem biết là đã có link, không mở hay gửi được).
+ */
 export function kocForClient(data: KocData, user: SessionUser): KocData {
-  if (user.permissions.has("contact.phone_reveal")) return data;
-  return { ...data, creators: data.creators.map((c) => ({ ...c, phoneFull: "" })) };
+  const phone = user.permissions.has("contact.phone_reveal");
+  const portal = user.permissions.has(KOC_MANAGE);
+  if (phone && portal) return data;
+  return {
+    ...data,
+    creators: data.creators.map((c) => ({
+      ...c,
+      phoneFull: phone ? c.phoneFull : "",
+      portal: portal || !c.portal ? c.portal : { ...c.portal, token: c.portal.token === null ? null : "" },
+    })),
+  };
+}
+
+/**
+ * Trang riêng của KOL, KOC (/k/<mã>): tìm showroom có thao tác tạo link với mã này, dựng lại dữ liệu rồi lấy người
+ * đang giữ đúng mã đó. Link đã thu hồi hoặc đã thay bằng link mới thì không còn ai giữ mã, trả null.
+ */
+export async function loadKocPortal(
+  token: string,
+): Promise<{ data: KocData; creator: Creator; showroomId: string } | null> {
+  if (!PORTAL_TOKEN.test(token)) return null;
+  const { data: rows, error } = await createAdminClient()
+    .from("koc_events")
+    .select("showroom_id")
+    .eq("type", "setPortal")
+    .filter("payload->>token", "eq", token)
+    .limit(2);
+  if (error || !rows || rows.length !== 1) return null;
+  const showroomId = rows[0].showroom_id;
+  const { data } = await loadKocRaw(showroomId);
+  const creator = data.creators.find((c) => c.portal?.token === token);
+  return creator ? { data, creator, showroomId } : null;
 }
 
 /** Chuẩn hóa số của KOL, KOC: lưu E.164, hiện bản che. Trả lỗi khi số gõ vào không đúng. */

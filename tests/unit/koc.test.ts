@@ -3,6 +3,14 @@ import { describe, expect, it } from "vitest";
 import { kocDenied, kocReducer, type KocAction, type KocWho } from "@/lib/koc/actions";
 import { kocSeed } from "@/lib/koc/data";
 import { creatorStats, nextStatus, ownedBy, suggestCode, tierOf } from "@/lib/koc/logic";
+import {
+  PORTAL_TOKEN,
+  demoPortalToken,
+  newPortalToken,
+  portalMonths,
+  portalSummary,
+  portalView,
+} from "@/lib/koc/portal";
 
 const admin: KocWho = {
   perms: new Set(["marketing.manage", "payment.confirm"]),
@@ -268,5 +276,106 @@ describe("hợp đồng và tệp hợp đồng", () => {
     expect(
       kocDenied(kocSeed(), { type: "addContractFile", id: "koc-ansan", file, ...meta }, telesale),
     ).toMatch(/chưa được cấp quyền/);
+  });
+});
+
+describe("link riêng cho KOL, KOC tự theo dõi", () => {
+  const t1 = newPortalToken();
+  const t2 = newPortalToken();
+
+  it("mã link là 43 ký tự ngẫu nhiên, mã demo đúng dạng", () => {
+    expect(t1).toMatch(PORTAL_TOKEN);
+    expect(t1).not.toBe(t2);
+    expect(demoPortalToken("koc-hanh", 2)).toMatch(PORTAL_TOKEN);
+    expect(demoPortalToken("koc-hanh", 2)).not.toBe(demoPortalToken("koc-hanh", 3));
+  });
+
+  it("tạo, tạo lại thì link cũ hết dùng, thu hồi; ghi dòng hoạt động", () => {
+    let r = run(kocSeed(), { type: "setPortal", id: "koc-hanh", token: t1, ...meta });
+    expect(r.why).toBeNull();
+    let c = r.data.creators.find((x) => x.id === "koc-hanh")!;
+    expect(c.portal).toEqual({ token: t1, since: "2026-10-04", count: 1 });
+    expect(r.data.activity[0].text).toBe("Tạo link riêng để tự theo dõi đơn, hoa hồng");
+
+    r = run(r.data, { type: "setPortal", id: "koc-hanh", token: t2, ...meta });
+    c = r.data.creators.find((x) => x.id === "koc-hanh")!;
+    expect(c.portal?.token).toBe(t2);
+    expect(c.portal?.count).toBe(2);
+    expect(r.data.creators.some((x) => x.portal?.token === t1)).toBe(false);
+    expect(r.data.activity[0].text).toBe("Tạo link theo dõi mới, link cũ không mở được nữa");
+
+    r = run(r.data, { type: "revokePortal", id: "koc-hanh", ...meta });
+    c = r.data.creators.find((x) => x.id === "koc-hanh")!;
+    expect(c.portal).toEqual({ token: null, since: "2026-10-04", count: 2 });
+    expect(run(r.data, { type: "revokePortal", id: "koc-hanh", ...meta }).why).toBe(
+      "Người này chưa có link để thu hồi.",
+    );
+  });
+
+  it("chặn mã sai dạng, mã trùng, người không có quyền quản lý", () => {
+    const seed = kocSeed();
+    expect(run(seed, { type: "setPortal", id: "koc-hanh", token: "ngan", ...meta }).why).toBe(
+      "Mã link chưa đúng, bấm tạo lại.",
+    );
+    const taken = seed.creators.find((x) => x.id === "koc-ansan")!.portal!.token!;
+    expect(run(seed, { type: "setPortal", id: "koc-hanh", token: taken, ...meta }).why).toBe(
+      "Mã link bị trùng, bấm tạo lại.",
+    );
+    expect(run(seed, { type: "setPortal", id: "koc-hanh", token: t1, ...meta }, telesale).why).not.toBeNull();
+  });
+
+  it("trang của KOL chỉ có phần của người này, không có ghi chú, số điện thoại", () => {
+    const data = run(kocSeed(), {
+      type: "addLead",
+      id: "ld-portal",
+      lead: {
+        creatorId: "koc-ansan",
+        bookingId: null,
+        name: "Anh Tùng, Thủ Đức",
+        orderCode: "q4-2610-0099",
+        market: "VN",
+        createdAt: "2026-10-03",
+        stage: "won",
+        orderValue: 35_590_000,
+        note: "Ghi chú nội bộ: khách quen của sale",
+        vatRate: 8,
+        commissionRate: 10,
+      },
+      ...meta,
+    }).data;
+    const v = portalView(data, "koc-ansan")!;
+    expect(v.name).toBe(data.creators.find((c) => c.id === "koc-ansan")!.name);
+    expect(v.orders).toHaveLength(data.leads.filter((l) => l.creatorId === "koc-ansan").length);
+    expect(v.orders[0]).toMatchObject({
+      customer: "Anh Tùng, Thủ Đức",
+      orderCode: "Q4-2610-0099",
+      net: 32_953_704,
+      commission: 3_295_370,
+      source: "Mã giới thiệu",
+    });
+    const json = JSON.stringify(v);
+    expect(json).not.toContain("Ghi chú nội bộ");
+    expect(json).not.toContain("+8210");
+    expect(json).not.toContain("ownerId");
+    expect(v.paid).toBe(creatorStats(data, "koc-ansan").paid);
+    expect(v.owed).toBe(creatorStats(data, "koc-ansan").owed);
+
+    const oct = portalSummary(v.orders, "2026-10");
+    expect(oct.approved).toEqual({ count: 1, commission: 3_295_370 });
+    const all = portalSummary(v.orders, null);
+    const s = creatorStats(data, "koc-ansan");
+    expect(all.approved.count).toBe(s.orders);
+    expect(all.approved.commission).toBe(s.commission);
+    expect(all.revenue).toBe(s.revenue);
+    expect(
+      all.approved.count +
+        all.pending.count +
+        all.cancelled.count +
+        all.open +
+        v.orders.filter((o) => o.stage === "lost" && !o.orderValue).length +
+        v.orders.filter((o) => o.stage === "deposit" && !o.orderValue).length,
+    ).toBe(v.orders.length);
+    expect(portalMonths(v.orders, "2026-12-23")[0]).toBe("2026-12");
+    expect(portalView(data, "khong-co")).toBeNull();
   });
 });
