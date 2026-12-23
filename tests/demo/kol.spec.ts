@@ -271,7 +271,12 @@ test("sửa thông tin, link kênh bấm mở tab mới, ghi đơn nhập tay", 
   await expect(toast(page)).toContainText("Đã ghi đơn");
   await expect(sec).toContainText("Anh Tùng, Thủ Đức");
   await expect(sec).toContainText("35.590.000");
-  await expect(sec).toContainText("KOL nhận 10%: 3.295.370đ");
+  await expect(sec.getByRole("rowgroup", { name: "Tháng 10/2026" })).toContainText("KOL nhận 3.295.370đ");
+  // Ghi chú, nguồn, cách tính nằm trong phần chi tiết, bấm tên khách mới hiện.
+  await sec.getByRole("button", { name: "Anh Tùng, Thủ Đức" }).click();
+  await expect(sec.getByRole("group", { name: "Chi tiết đơn Anh Tùng, Thủ Đức" })).toContainText(
+    "10% × 32.953.704đ (giá trước VAT 8%) = 3.295.370đ",
+  );
   await expect(page.getByRole("region", { name: "Dòng hoạt động" })).toContainText(
     "Ghi đơn nhập tay: Anh Tùng, Thủ Đức, Chốt đơn, 35.590.000đ, hoa hồng 10% trên giá trước VAT 8%",
   );
