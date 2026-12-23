@@ -166,22 +166,30 @@ test("ghi đơn nhập tay: tiền KOL nhận = hoa hồng × giá trước VAT,
   await expect(page.getByRole("status")).toContainText("Đã ghi đơn");
 
   await page.reload();
-  await expect(sec).toContainText("Nhập tay");
-  await expect(sec).toContainText("Đã đặt cọc");
-  await expect(sec).toContainText("KOL nhận 10% khi chốt");
+  // Đơn gom theo tháng ghi nhận: tháng mới nhất mở sẵn, mỗi đơn một dòng gọn.
+  const month = sec.getByRole("rowgroup", { name: /^Tháng \d{2}\/\d{4}$/ });
+  await expect(month.getByRole("button", { name: /^Tháng / })).toHaveAttribute("aria-expanded", "true");
+  await expect(month).toContainText("1 đơn, 0 đã chốt");
+  await expect(month).toContainText("Đã đặt cọc");
+  await expect(month).toContainText("Khi chốt");
+  const row = sec.getByRole("button", { name: "Chị Lan, Quận 7" });
+  await row.click();
+  const detail = sec.getByRole("group", { name: "Chi tiết đơn Chị Lan, Quận 7" });
+  await expect(detail).toContainText("Mã giới thiệu, nhập tay");
+  await expect(detail).toContainText("10% × 32.953.704đ (giá trước VAT 8%) = tính khi Chốt đơn");
   await sec.getByRole("button", { name: "Sửa đơn Chị Lan, Quận 7" }).click();
   const edit = sec.getByRole("form", { name: "Sửa đơn Chị Lan, Quận 7" });
   await edit.getByLabel("Giai đoạn").selectOption({ label: "Chốt đơn" });
   await edit.getByRole("button", { name: "Lưu", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Đã sửa đơn nhập tay");
   await page.reload();
-  await expect(sec).toContainText("Chốt đơn");
-  await expect(sec).toContainText("KOL nhận 10%: 3.295.370đ");
-  const months = sec.getByRole("group", { name: "Tiền KOL nhận theo tháng ghi nhận" });
-  await expect(months).toContainText("32.953.704đ");
-  await expect(months).toContainText("3.295.370đ");
+  await expect(month).toContainText("1 đơn, 1 đã chốt");
+  await expect(month).toContainText("Chốt đơn");
+  await expect(month).toContainText("Trước VAT 32.953.704đ");
+  await expect(month).toContainText("KOL nhận 3.295.370đ");
   await expect(page.getByText("Đơn hoàn tất", { exact: true }).locator("..")).toContainText("1");
 
+  await row.click();
   await sec.getByRole("button", { name: "Xóa đơn Chị Lan, Quận 7" }).click();
   await sec.getByRole("button", { name: "Xóa đơn", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Đã xóa đơn nhập tay");

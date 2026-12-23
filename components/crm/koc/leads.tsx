@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 
 import { formatDate, formatMoney, formatMoneyShort } from "@/lib/format";
@@ -60,12 +61,30 @@ const toTerms = (t: TermsText): ManualLeadTerms => ({
 export function LeadsSection({ c }: { c: Creator }) {
   const { data, who } = useKoc();
   const [adding, setAdding] = useState(false);
+  // Tháng mới nhất mở sẵn, tháng cũ gập lại; bấm tiêu đề tháng để đảo.
+  const [toggled, setToggled] = useState<Set<string>>(() => new Set());
   const manage = !who.readOnly && who.perms.has(KOC_MANAGE);
   const s = creatorStats(data, c.id);
+  // Mới nhất lên trên; cùng ngày thì đơn ghi sau lên trước.
   const leads = data.leads
     .filter((l) => l.creatorId === c.id)
+    .reverse()
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const months = commissionByMonth(data, c.id);
+  const won = new Map(commissionByMonth(data, c.id).map((m) => [m.month, m]));
+  const groups: { month: string; leads: AttributedLead[] }[] = [];
+  for (const l of leads) {
+    const month = l.createdAt.slice(0, 7);
+    const last = groups.at(-1);
+    if (last?.month === month) last.leads.push(l);
+    else groups.push({ month, leads: [l] });
+  }
+  const isOpen = (m: string) => (m === groups[0]?.month) !== toggled.has(m);
+  const toggle = (m: string) =>
+    setToggled((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(m)) next.add(m);
+      return next;
+    });
 
   return (
     <section className="c-card" aria-label="Lead và đơn có mã giới thiệu">
@@ -82,23 +101,62 @@ export function LeadsSection({ c }: { c: Creator }) {
         ) : null}
       </div>
       {adding ? <LeadForm c={c} onDone={() => setAdding(false)} /> : null}
-      {leads.length ? (
+      {groups.length ? (
         <div className="c-tw">
           <table className="c-table">
             <thead>
               <tr>
+                <th className="max-sm:hidden">Ngày</th>
                 <th>Khách</th>
-                <th>Ngày</th>
-                <th>Giai đoạn</th>
-                <th className="text-right">Giá trị đơn</th>
-                {manage ? <th aria-label="Thao tác" /> : null}
+                <th className="max-sm:hidden">Giai đoạn</th>
+                <th className="text-right">Giá bán</th>
+                <th className="text-right">KOL nhận</th>
               </tr>
             </thead>
-            <tbody>
-              {leads.map((l) => (
-                <LeadRow key={l.id} l={l} manage={manage} />
-              ))}
-            </tbody>
+            {groups.map((g) => {
+              const w = won.get(g.month);
+              const on = isOpen(g.month);
+              return (
+                <tbody key={g.month} aria-label={`Tháng ${monthText(g.month)}`}>
+                  <tr>
+                    <td colSpan={COLS} className="bg-surface-2 whitespace-normal!">
+                      <button
+                        type="button"
+                        aria-expanded={on}
+                        onClick={() => toggle(g.month)}
+                        className="flex w-full flex-wrap items-center gap-x-4 gap-y-0.5 text-left"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <ChevronRight
+                            aria-hidden
+                            className={`size-4 shrink-0 transition-transform ${on ? "rotate-90" : ""}`}
+                          />
+                          <b>Tháng {monthText(g.month)}</b>
+                          <span className="c-lbl">
+                            {g.leads.length} đơn, {w?.orders ?? 0} đã chốt
+                          </span>
+                        </span>
+                        <span className="tabular ml-auto flex flex-wrap gap-x-4 gap-y-0.5 text-sm">
+                          <span>
+                            <span className="c-lbl">Giá bán </span>
+                            {formatMoney(w?.revenue ?? 0)}
+                          </span>
+                          <span>
+                            <span className="c-lbl">Trước VAT </span>
+                            {formatMoney(w?.net ?? 0)}
+                          </span>
+                          <span>
+                            <span className="c-lbl">KOL nhận </span>
+                            <b>{formatMoney(w?.commission ?? 0)}</b>
+                          </span>
+                        </span>
+                      </button>
+                    </td>
+                  </tr>
+                  {on ? g.leads.map((l) => <LeadRow key={l.id} l={l} manage={manage} />) : null}
+                </tbody>
+              );
+            })}
           </table>
         </div>
       ) : adding ? null : (
@@ -107,152 +165,180 @@ export function LeadsSection({ c }: { c: Creator }) {
           khách nhắc mã khi mua thì bấm Ghi đơn nhập tay.
         </p>
       )}
-      {months.length ? (
-        <div
-          className="c-tw border-t border-line-2"
-          role="group"
-          aria-label="Tiền KOL nhận theo tháng ghi nhận"
-        >
-          <table className="c-table">
-            <thead>
-              <tr>
-                <th>Tháng ghi nhận</th>
-                <th className="text-right">Đơn chốt</th>
-                <th className="text-right">Giá bán</th>
-                <th className="text-right">Giá trước VAT</th>
-                <th className="text-right">Tiền KOL nhận</th>
-              </tr>
-            </thead>
-            <tbody>
-              {months.map((m) => (
-                <tr key={m.month}>
-                  <td className="tabular">{monthText(m.month)}</td>
-                  <td className="text-right tabular">{m.orders}</td>
-                  <td className="text-right tabular">{formatMoney(m.revenue)}</td>
-                  <td className="text-right tabular">{formatMoney(m.net)}</td>
-                  <td className="text-right font-semibold tabular">{formatMoney(m.commission)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {groups.length ? (
+        <p className="c-lbl mx-4 mb-3 mt-2">
+          Tổng mỗi tháng tính đơn ở Chốt đơn theo ngày ghi nhận. Bấm tên khách để xem ghi chú, sửa hoặc xóa
+          đơn.
+        </p>
       ) : null}
     </section>
   );
 }
 
+/** Số cột của bảng đơn: Ngày, Khách, Giai đoạn, Giá bán, KOL nhận. */
+const COLS = 5;
+
 function LeadRow({ l, manage }: { l: AttributedLead; manage: boolean }) {
   const { data, act, staffName } = useKoc();
+  const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"view" | "edit" | "remove">("view");
   const booking = l.bookingId ? data.bookings.find((b) => b.id === l.bookingId) : null;
   const tone = l.stage === "won" ? "is-ok" : l.stage === "lost" ? "is-err" : "is-n";
   const rate = leadRate(data, l);
   const [t, setT] = useState<TermsText>(() => termsOf(l, rate));
-
-  const cols = manage ? 5 : 4;
+  const sub = [l.orderCode ? `Đơn ${l.orderCode}` : "", l.note].filter(Boolean).join(", ");
+  const pay = l.stage === "won" && l.orderValue ? leadCommission(data, l) : null;
+  const day = formatDate(l.createdAt).slice(0, 5);
+  const pill = <span className={`c-pill ${tone}`}>{LEAD_STAGE_LABEL[l.stage] ?? l.stage}</span>;
 
   return (
     <>
       <tr>
-        <td>
-          {l.name}
-          {l.manual ? <span className="c-pill is-n ml-1">Nhập tay</span> : null}
-          {l.orderCode ? <span className="c-lbl block">Đơn {l.orderCode}</span> : null}
-          <span className="c-lbl block">{booking ? `Từ booking ${booking.campaign}` : "Mã giới thiệu"}</span>
-          {l.note ? (
-            <span className="c-lbl block">
-              <LinkText text={l.note} />
-            </span>
-          ) : null}
-          {l.manual && l.recordedBy ? (
-            <span className="c-lbl block">Ghi bởi {staffName(l.recordedBy)}</span>
-          ) : null}
+        <td className="tabular max-sm:hidden">{day}</td>
+        <td className="w-full min-w-32 max-w-0 sm:min-w-44">
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => {
+              setOpen((v) => !v);
+              setMode("view");
+            }}
+            className="c-link flex max-w-full items-center gap-1 text-left font-semibold"
+          >
+            <span className="truncate">{l.name}</span>
+            <ChevronRight
+              aria-hidden
+              className={`size-3.5 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+            />
+          </button>
+          {/* Màn hẹp: ngày và giai đoạn nằm dưới tên để cột tiền không bị đẩy ra ngoài. */}
+          <span className="mt-0.5 flex items-center gap-1.5 sm:hidden">
+            <span className="c-lbl tabular">{day}</span>
+            {pill}
+          </span>
+          {sub ? <span className="c-lbl block truncate">{sub}</span> : null}
         </td>
-        <td className="tabular">{formatDate(l.createdAt)}</td>
-        <td>
-          <span className={`c-pill ${tone}`}>{LEAD_STAGE_LABEL[l.stage] ?? l.stage}</span>
-        </td>
+        <td className="max-sm:hidden">{pill}</td>
+        <td className="text-right tabular">{l.orderValue ? formatMoney(l.orderValue) : ""}</td>
         <td className="text-right tabular">
-          {l.orderValue ? formatMoney(l.orderValue) : ""}
-          {l.orderValue && l.vatRate ? (
-            <span className="c-lbl block">
-              Trước VAT {pctText(l.vatRate)}%: {formatMoney(leadNet(l))}
-            </span>
-          ) : null}
-          {l.orderValue && (l.stage === "won" || l.stage === "deposit") ? (
-            <span className="c-lbl block">
-              {l.stage === "won"
-                ? `KOL nhận ${pctText(rate)}%: ${formatMoney(leadCommission(data, l))}`
-                : `KOL nhận ${pctText(rate)}% khi chốt`}
-            </span>
+          {pay !== null ? (
+            formatMoney(pay)
+          ) : l.stage === "deposit" && l.orderValue ? (
+            <span className="c-lbl">Khi chốt</span>
           ) : null}
         </td>
-        {manage ? (
-          <td>
-            <div className="flex flex-col items-end gap-1">
-              {!l.manual || mode === "edit" ? null : mode === "remove" ? (
-                <>
-                  <button
-                    type="button"
-                    className="c-btn text-err"
-                    onClick={() => act({ type: "removeLead", id: l.id }, "Đã xóa đơn nhập tay")}
-                  >
-                    Xóa đơn
+      </tr>
+      {open ? (
+        <tr>
+          <td colSpan={COLS} className="whitespace-normal!">
+            {mode === "edit" ? (
+              <form
+                className="flex flex-wrap items-end gap-2"
+                aria-label={`Sửa đơn ${l.name}`}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (act({ type: "updateLead", id: l.id, ...toTerms(t) }, "Đã sửa đơn nhập tay"))
+                    setMode("view");
+                }}
+              >
+                <TermsFields t={t} onChange={setT} />
+                <div className="flex gap-1.5">
+                  <button type="submit" className="c-btn is-go">
+                    Lưu
                   </button>
                   <button type="button" className="c-btn" onClick={() => setMode("view")}>
-                    Giữ lại
+                    Hủy
                   </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="c-btn"
-                    onClick={() => {
-                      setT(termsOf(l, rate));
-                      setMode("edit");
-                    }}
-                    aria-label={`Sửa đơn ${l.name}`}
-                  >
-                    Sửa
-                  </button>
-                  <button
-                    type="button"
-                    className="c-btn"
-                    onClick={() => setMode("remove")}
-                    aria-label={`Xóa đơn ${l.name}`}
-                  >
-                    Xóa
-                  </button>
-                </>
-              )}
-            </div>
-          </td>
-        ) : null}
-      </tr>
-      {mode === "edit" ? (
-        <tr>
-          <td colSpan={cols}>
-            <form
-              className="flex flex-wrap items-end gap-2"
-              aria-label={`Sửa đơn ${l.name}`}
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (act({ type: "updateLead", id: l.id, ...toTerms(t) }, "Đã sửa đơn nhập tay"))
-                  setMode("view");
-              }}
-            >
-              <TermsFields t={t} onChange={setT} />
-              <div className="flex gap-1.5">
-                <button type="submit" className="c-btn is-go">
-                  Lưu
-                </button>
-                <button type="button" className="c-btn" onClick={() => setMode("view")}>
-                  Hủy
-                </button>
+                </div>
+                <Payout t={t} />
+              </form>
+            ) : (
+              <div
+                className="flex flex-wrap items-start gap-x-6 gap-y-2"
+                role="group"
+                aria-label={`Chi tiết đơn ${l.name}`}
+              >
+                <dl className="m-0 grid min-w-0 flex-1 basis-72 grid-cols-[max-content_1fr] gap-x-3 gap-y-1">
+                  <dt className="c-lbl">Nguồn</dt>
+                  <dd className="m-0">
+                    {booking ? `Booking ${booking.campaign}` : "Mã giới thiệu"}
+                    {l.manual ? ", nhập tay" : ""}
+                  </dd>
+                  {l.orderCode ? (
+                    <>
+                      <dt className="c-lbl">Mã đơn</dt>
+                      <dd className="m-0">{l.orderCode}</dd>
+                    </>
+                  ) : null}
+                  <dt className="c-lbl">Ngày ghi nhận</dt>
+                  <dd className="m-0 tabular">{formatDate(l.createdAt)}</dd>
+                  {l.orderValue ? (
+                    <>
+                      <dt className="c-lbl">Tiền KOL nhận</dt>
+                      <dd className="m-0 tabular">
+                        {pctText(rate)}% × {formatMoney(leadNet(l))}{" "}
+                        {l.vatRate ? `(giá trước VAT ${pctText(l.vatRate)}%)` : "(giá bán)"} ={" "}
+                        {pay !== null ? <b>{formatMoney(pay)}</b> : "tính khi Chốt đơn"}
+                      </dd>
+                    </>
+                  ) : null}
+                  {l.note ? (
+                    <>
+                      <dt className="c-lbl">Ghi chú</dt>
+                      <dd className="m-0 min-w-0 whitespace-pre-line [overflow-wrap:anywhere]">
+                        <LinkText text={l.note} />
+                      </dd>
+                    </>
+                  ) : null}
+                  {l.recordedBy ? (
+                    <>
+                      <dt className="c-lbl">Ghi bởi</dt>
+                      <dd className="m-0">{staffName(l.recordedBy)}</dd>
+                    </>
+                  ) : null}
+                </dl>
+                {manage && l.manual ? (
+                  <div className="flex gap-1.5">
+                    {mode === "remove" ? (
+                      <>
+                        <button
+                          type="button"
+                          className="c-btn text-err"
+                          onClick={() => act({ type: "removeLead", id: l.id }, "Đã xóa đơn nhập tay")}
+                        >
+                          Xóa đơn
+                        </button>
+                        <button type="button" className="c-btn" onClick={() => setMode("view")}>
+                          Giữ lại
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="c-btn"
+                          onClick={() => {
+                            setT(termsOf(l, rate));
+                            setMode("edit");
+                          }}
+                          aria-label={`Sửa đơn ${l.name}`}
+                        >
+                          Sửa
+                        </button>
+                        <button
+                          type="button"
+                          className="c-btn"
+                          onClick={() => setMode("remove")}
+                          aria-label={`Xóa đơn ${l.name}`}
+                        >
+                          Xóa
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ) : null}
               </div>
-              <Payout t={t} />
-            </form>
+            )}
           </td>
         </tr>
       ) : null}
